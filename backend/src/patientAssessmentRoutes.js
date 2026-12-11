@@ -82,7 +82,7 @@ function parseCookies(req) {
 }
 
 function buildCookieHeader(name, value, maxAgeSeconds, httpOnly = true) {
-  const isProd = process.env.NODE_ENV === 'production';
+  const isProd = process.env.NODE_ENV === 'production' || Boolean(process.env.RENDER);
   const parts = [
     `${name}=${encodeURIComponent(value)}`,
     'Path=/',

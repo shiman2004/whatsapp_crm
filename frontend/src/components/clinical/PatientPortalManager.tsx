@@ -115,7 +115,7 @@ export const PatientPortalManager: React.FC = () => {
         const phoneDigits = registeredPhone.replace(/\D/g, '').replace(/^94/, '').replace(/^0/, '');
         const matchedLead = selectedLeadId
           ? { id: selectedLeadId }
-          : (leads || []).find((l: any) => String(l.phone || '').replace(/\D/g, '').replace(/^94/, '').replace(/^0/, '') === phoneDigits);
+          : (leads || []).find((l: any) => String(l.customer?.whatsappNumber || l.phone || '').replace(/\D/g, '').replace(/^94/, '').replace(/^0/, '') === phoneDigits);
         setSuccessDialog({
           url,
           expiresAt: data.data.expiresAt,
@@ -187,12 +187,14 @@ export const PatientPortalManager: React.FC = () => {
 
   const matchingLeads = normalizedQuery
     ? (leads || []).filter((l: any) => {
-        const nameMatch = String(l.name || '').toLowerCase().includes(normalizedQuery);
-        const rawPhone = String(l.phone || '');
+        const leadName = String(l.customer?.displayName || l.name || '');
+        const rawPhone = String(l.customer?.whatsappNumber || l.phone || '');
+        const leadEmail = String(l.customer?.email || l.email || '');
+        const nameMatch = leadName.toLowerCase().includes(normalizedQuery);
         const phoneDigits = rawPhone.replace(/\D/g, '').replace(/^94/, '').replace(/^0/, '');
         const phoneMatch = rawPhone.toLowerCase().includes(normalizedQuery) ||
           (queryDigits.length >= 2 && phoneDigits.includes(queryDigits));
-        const emailMatch = String(l.email || '').toLowerCase().includes(normalizedQuery);
+        const emailMatch = leadEmail.toLowerCase().includes(normalizedQuery);
         return nameMatch || phoneMatch || emailMatch;
       }).slice(0, 8)
     : [];
@@ -233,23 +235,27 @@ export const PatientPortalManager: React.FC = () => {
           {normalizedQuery.length > 0 && (
             <div className="absolute z-20 mt-1.5 w-full rounded-xl border border-[#E0E5E7] dark:border-[#222D34] bg-white dark:bg-[#202C33] shadow-xl divide-y divide-slate-100 dark:divide-[#222D34] overflow-hidden">
               {matchingLeads.length > 0 ? (
-                matchingLeads.map((l: any) => (
+                matchingLeads.map((l: any) => {
+                  const leadName = l.customer?.displayName || l.name || '';
+                  const leadPhone = l.customer?.whatsappNumber || l.phone || '';
+                  return (
                   <button
                     key={l.id}
                     type="button"
                     onClick={() => {
-                      setPatientName(l.name || '');
-                      setRegisteredPhone(l.phone || '');
+                      setPatientName(leadName);
+                      setRegisteredPhone(leadPhone);
                       setSelectedLeadId(l.id || null);
                       setBranch(l.branch || 'Colombo');
                       setLeadSearch('');
                     }}
                     className="w-full text-left px-4 py-2.5 text-xs hover:bg-teal-500/10 transition flex items-center justify-between"
                   >
-                    <span className="font-semibold">{l.name || 'Unnamed Lead'}</span>
-                    <span className="text-[#667781] dark:text-[#8696A0] font-mono">{l.phone}</span>
+                    <span className="font-semibold">{leadName || 'Unnamed Lead'}</span>
+                    <span className="text-[#667781] dark:text-[#8696A0] font-mono">{leadPhone}</span>
                   </button>
-                ))
+                  );
+                })
               ) : (
                 <div className="px-4 py-3 text-xs text-[#667781] dark:text-[#8696A0]">
                   No matching CRM leads found for "{leadSearch.trim()}".

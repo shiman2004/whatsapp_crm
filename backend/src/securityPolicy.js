@@ -109,7 +109,7 @@ export const MODULES = Object.freeze([
 const ROLE_DEFINITIONS = Object.freeze({
   super_admin: { label: 'Super Admin', category: 'Administration', maxScope: 'all', capabilities: ['*'] },
   leads_officer: {
-    label: 'Leads / Sales Officer', category: 'Operations', maxScope: 'department',
+    label: 'Leads Officer', category: 'Operations', maxScope: 'department',
     capabilities: ['crm.contact.view', 'crm.contact.create', 'crm.contact.update', 'crm.contact.assign', 'crm.contact.reassign', 'crm.contact.export',
       'exam.operations.view', 'exam.operations.submit',
       'marketing.dashboard', 'marketing.collect', 'marketing.view_own_uploads', 'marketing.view_assigned_tasks', 'marketing.update_assigned_tasks'],
@@ -119,7 +119,12 @@ const ROLE_DEFINITIONS = Object.freeze({
     capabilities: ['crm.contact.view', 'crm.contact.update', 'exam.operations.view', 'exam.operations.submit'],
   },
   coordinator: {
-    label: 'Patient / Education Coordinator', category: 'Operations', maxScope: 'assigned',
+    label: 'Patient Coordinator', category: 'Operations', maxScope: 'assigned',
+    capabilities: ['crm.contact.view', 'crm.contact.update', 'exam.operations.view', 'exam.operations.submit',
+      'marketing.view_assigned_tasks', 'marketing.update_assigned_tasks'],
+  },
+  education_coordinator: {
+    label: 'Education Coordinator', category: 'Operations', maxScope: 'assigned',
     capabilities: ['crm.contact.view', 'crm.contact.update', 'exam.operations.view', 'exam.operations.submit',
       'marketing.view_assigned_tasks', 'marketing.update_assigned_tasks'],
   },

@@ -32,6 +32,7 @@ import { userManagementApi, ROLE_OPTIONS, COMPANY_OPTIONS, type Department, type
 const ROLE_HOME: Record<string, { company: boolean; defaultCompany: string; branch: string; departmentHint: string; defaultTitle: string }> = {
   super_admin: { company: true, defaultCompany: 'ALL', branch: 'All Branches (Global)', departmentHint: 'Administration', defaultTitle: 'Executive Super Admin' },
   coordinator: { company: true, defaultCompany: 'RWC', branch: 'Colombo', departmentHint: 'CRM', defaultTitle: 'Patient Coordinator' },
+  education_coordinator: { company: true, defaultCompany: 'CRAS', branch: 'Colombo', departmentHint: 'CRM', defaultTitle: 'Education Coordinator' },
   leads_officer: { company: true, defaultCompany: 'ALL', branch: 'Colombo (Head Office)', departmentHint: 'CRM', defaultTitle: 'Leads Intake Officer' },
   sales_coordinator: { company: true, defaultCompany: 'RWC', branch: 'Colombo', departmentHint: 'CRM', defaultTitle: 'Sales Coordinator' },
   exam_department_manager: { company: false, defaultCompany: 'CRAS', branch: 'Colombo', departmentHint: 'Exam Department', defaultTitle: 'Exam Department Manager' },
@@ -47,7 +48,8 @@ const ROLE_HOME: Record<string, { company: boolean; defaultCompany: string; bran
 
 const ROLE_DISPLAY_NAMES: Record<string, string> = {
   super_admin: 'Super Admin',
-  coordinator: 'Coordinator',
+  coordinator: 'Patient Coordinator',
+  education_coordinator: 'Education Coordinator',
   leads_officer: 'Leads Intake Officer',
   sales_coordinator: 'Sales Coordinator',
   exam_department_manager: 'Exam Department Manager',

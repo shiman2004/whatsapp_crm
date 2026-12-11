@@ -919,6 +919,7 @@ export const RolesPermissionsSection: React.FC<RolesPermissionsSectionProps> = (
                     className="w-full bg-[#F0F2F5] dark:bg-[#111B21] border border-[#E0E5E7] dark:border-[#222D34] rounded-xl px-3 py-2 text-xs text-[#111B21] dark:text-[#E9EDEF] focus:outline-none focus:ring-2 focus:ring-[#128C7E]/40"
                   >
                     <option value="coordinator">Patient Coordinator</option>
+                    <option value="education_coordinator">Education Coordinator</option>
                     <option value="clinical_doctor">Clinical Doctor</option>
                     <option value="clinical_nurse">Clinical Nurse</option>
                     <option value="leads_officer">Leads Officer</option>

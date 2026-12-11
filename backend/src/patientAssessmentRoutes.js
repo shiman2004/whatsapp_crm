@@ -550,12 +550,97 @@ export async function handlePatientAssessmentRoutes(req, res, pathname, authUser
       return true;
     }
 
+    if (pathname === '/api/clinical/patient-clients/search' && req.method === 'GET') {
+      const q = String(urlObj.searchParams.get('q') || '').trim().slice(0, 100);
+      const limit = Math.min(30, Math.max(1, Number(urlObj.searchParams.get('limit') || 15)));
+      if (!q) {
+        sendJson(res, 200, { success: true, data: [] });
+        return true;
+      }
+
+      const digits = normalizePhone(q);
+      const phoneVariants = new Set();
+      if (digits.length >= 2) {
+        phoneVariants.add(digits);
+        if (digits.startsWith('94') && digits.length > 2) {
+          phoneVariants.add(digits.slice(2));
+          phoneVariants.add(`0${digits.slice(2)}`);
+        } else if (digits.startsWith('0') && digits.length > 1) {
+          phoneVariants.add(digits.slice(1));
+          phoneVariants.add(`94${digits.slice(1)}`);
+        }
+      }
+
+      const orConditions = [
+        { displayName: { contains: q, mode: 'insensitive' } },
+        { whatsappNumber: { contains: q, mode: 'insensitive' } },
+        { phoneNumber: { contains: q, mode: 'insensitive' } },
+      ];
+      for (const variant of phoneVariants) {
+        orConditions.push({ whatsappNumber: { contains: variant } });
+        orConditions.push({ phoneNumber: { contains: variant } });
+      }
+
+      const customers = await prisma.customer.findMany({
+        where: { OR: orConditions },
+        take: limit,
+        orderBy: { updatedAt: 'desc' },
+        include: {
+          leads: {
+            orderBy: { updatedAt: 'desc' },
+            take: 1,
+            select: {
+              id: true,
+              company: true,
+              stage: true,
+              source: true,
+              assignedTo: true,
+            },
+          },
+        },
+      });
+
+      const results = customers.map((c) => {
+        const latestLead = c.leads?.[0] || null;
+        const sourceLabel = c.whatsappId || latestLead?.source === 'whatsapp'
+          ? 'WhatsApp Contact'
+          : latestLead
+            ? 'CRM Lead'
+            : 'CRM Customer';
+        return {
+          customerId: c.id,
+          leadId: latestLead?.id || null,
+          displayName: c.displayName,
+          whatsappNumber: c.whatsappNumber,
+          phoneNumber: c.phoneNumber || c.whatsappNumber,
+          company: latestLead?.company || 'RWC',
+          source: sourceLabel,
+        };
+      });
+
+      sendJson(res, 200, { success: true, data: results });
+      return true;
+    }
+
     if (pathname === '/api/clinical/patient-invitations' && req.method === 'POST') {
       const body = await readJsonBody(req, 32768);
-      const patientName = String(body.patientName || '').trim().slice(0, 255);
-      const registeredPhone = String(body.registeredPhone || '').trim().slice(0, 50);
+      let patientName = String(body.patientName || '').trim().slice(0, 255);
+      let registeredPhone = String(body.registeredPhone || '').trim().slice(0, 50);
       const branch = String(body.branch || 'Colombo').trim().slice(0, 80);
       const customerId = body.customerId ? String(body.customerId).trim().slice(0, 50) : null;
+
+      if (customerId) {
+        const customer = await prisma.customer.findUnique({ where: { id: customerId } });
+        if (!customer) {
+          sendJson(res, 404, { success: false, error: 'Selected CRM client was not found.' });
+          return true;
+        }
+        if (!patientName) patientName = customer.displayName;
+        // Trust the stored customer WhatsApp number if none provided or if it matches
+        if (!registeredPhone) {
+          registeredPhone = customer.whatsappNumber;
+        }
+      }
 
       if (!patientName || !registeredPhone) {
         sendJson(res, 400, { success: false, error: 'Patient name and registered phone number are required.' });
@@ -564,6 +649,16 @@ export async function handlePatientAssessmentRoutes(req, res, pathname, authUser
 
       const rawToken = crypto.randomBytes(32).toString('base64url');
       const expiresAt = new Date(Date.now() + INVITATION_TTL_HOURS * 60 * 60 * 1000);
+      const publicBaseUrl = (
+        process.env.PUBLIC_APP_URL ||
+        process.env.FRONTEND_URL ||
+        process.env.APP_URL ||
+        req.headers.origin ||
+        ''
+      ).replace(/\/+$/, '');
+      const invitationUrl = publicBaseUrl
+        ? `${publicBaseUrl}/patient-assessment/${rawToken}`
+        : `/patient-assessment/${rawToken}`;
 
       const invitation = await prisma.patientAssessmentInvitation.create({
         data: {
@@ -596,6 +691,7 @@ export async function handlePatientAssessmentRoutes(req, res, pathname, authUser
           status: invitation.status,
           expiresAt: invitation.expiresAt,
           rawToken,
+          invitationUrl,
         },
       });
       return true;

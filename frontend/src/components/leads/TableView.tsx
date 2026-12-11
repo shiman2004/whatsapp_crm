@@ -570,7 +570,7 @@ export const TableView: React.FC<TableViewProps> = ({ leads, onSelectLead, compa
               setSelectedApptId(appt.id);
               setDetailModalMode('view');
             } else {
-              setActiveNavTab('appointments');
+              setActiveNavTab('appointment-rooms');
               window.history.pushState({}, '', '/appointments');
               window.dispatchEvent(new PopStateEvent('popstate'));
             }

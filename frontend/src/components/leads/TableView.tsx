@@ -69,7 +69,8 @@ export const TableView: React.FC<TableViewProps> = ({ leads, onSelectLead, compa
     stages,
     notes,
     addLeadNote,
-    updateLeadNote
+    updateLeadNote,
+    setActiveNavTab
   } = useCrm();
 
   // Scroll container ref for direct "Scroll to Bottom" and "Scroll to Top"
@@ -549,8 +550,8 @@ export const TableView: React.FC<TableViewProps> = ({ leads, onSelectLead, compa
   };
 
   /**
-   * Renders Column 18 (Task): Direct brand external portal links
-   * 1- Book Your Appointment -> RWC Booking (https://rwc.nxhis.com/login)
+   * Renders Column 18 (Task): Direct brand portal / appointment actions
+   * 1- Book Your Appointment -> RWC (opens CRM appointment / appointments page directly)
    * 2- Get your Quotation -> AHC (https://360.alphahc.ae/login)
    * 3- Enrolled -> CRAS (https://cras.lk/login)
    */
@@ -558,17 +559,36 @@ export const TableView: React.FC<TableViewProps> = ({ leads, onSelectLead, compa
     const compConfig = getLeadCompany(lead);
     const compCode = compConfig.code;
 
-    let label = 'Book Your Appointment';
-    let url = 'https://rwc.nxhis.com/login';
-    let badgeClasses = 'bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-700 dark:text-emerald-300 border-emerald-500/30 hover:border-emerald-500/50';
-    let iconClass = 'text-emerald-600 dark:text-emerald-400';
+    if (compCode === 'RWC') {
+      const appt = getLeadAppointment(lead);
+      return (
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            if (appt) {
+              setSelectedApptId(appt.id);
+              setDetailModalMode('view');
+            } else {
+              setActiveNavTab('appointment-rooms');
+              window.history.pushState({}, '', '/appointments');
+              window.dispatchEvent(new PopStateEvent('popstate'));
+            }
+          }}
+          className="px-2.5 py-1 rounded-lg border text-[11px] font-semibold inline-flex items-center gap-1.5 transition-all shadow-xs cursor-pointer active:scale-95 whitespace-nowrap bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-700 dark:text-emerald-300 border-emerald-500/30 hover:border-emerald-500/50"
+          title={appt ? 'Open lead appointment' : 'Go to CRM Appointments'}
+        >
+          <span>Book Your Appointment</span>
+        </button>
+      );
+    }
 
-    if (compCode === 'AHC') {
-      label = 'Get your Quotation';
-      url = 'https://360.alphahc.ae/login';
-      badgeClasses = 'bg-cyan-500/15 hover:bg-cyan-500/25 text-cyan-700 dark:text-cyan-300 border-cyan-500/30 hover:border-cyan-500/50';
-      iconClass = 'text-cyan-600 dark:text-cyan-400';
-    } else if (compCode === 'CRAS') {
+    let label = 'Get your Quotation';
+    let url = 'https://360.alphahc.ae/login';
+    let badgeClasses = 'bg-cyan-500/15 hover:bg-cyan-500/25 text-cyan-700 dark:text-cyan-300 border-cyan-500/30 hover:border-cyan-500/50';
+    let iconClass = 'text-cyan-600 dark:text-cyan-400';
+
+    if (compCode === 'CRAS') {
       label = 'Enrolled';
       url = 'https://cras.lk/login';
       badgeClasses = 'bg-rose-500/15 hover:bg-rose-500/25 text-rose-700 dark:text-rose-300 border-rose-500/30 hover:border-rose-500/50';

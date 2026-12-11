@@ -52,8 +52,20 @@ export const PatientPortalManager: React.FC = () => {
 
   // Invitation generator
   const [leadSearch, setLeadSearch] = useState('');
+  const [searchResults, setSearchResults] = useState<Array<{
+    customerId: string;
+    leadId: string | null;
+    displayName: string;
+    whatsappNumber: string;
+    phoneNumber: string;
+    company: string;
+    source: string;
+  }>>([]);
+  const [searchingClients, setSearchingClients] = useState(false);
+  const [searchError, setSearchError] = useState<string | null>(null);
   const [patientName, setPatientName] = useState('');
   const [registeredPhone, setRegisteredPhone] = useState('');
+  const [selectedCustomerId, setSelectedCustomerId] = useState<string | null>(null);
   const [selectedLeadId, setSelectedLeadId] = useState<string | null>(null);
   const [branch, setBranch] = useState('Colombo');
   const [creating, setCreating] = useState(false);
@@ -99,6 +111,39 @@ export const PatientPortalManager: React.FC = () => {
 
   useEffect(() => { void loadData(); }, [loadData]);
 
+  useEffect(() => {
+    const q = leadSearch.trim();
+    if (!q) {
+      setSearchResults([]);
+      setSearchError(null);
+      setSearchingClients(false);
+      return;
+    }
+    const timer = setTimeout(async () => {
+      setSearchingClients(true);
+      setSearchError(null);
+      try {
+        const res = await fetch(
+          `${API_BASE_URL}/api/clinical/patient-clients/search?q=${encodeURIComponent(q)}&limit=12`,
+          { headers: authHeaders() }
+        );
+        const data = await res.json();
+        if (res.ok && data.success) {
+          setSearchResults(data.data || []);
+        } else {
+          setSearchResults([]);
+          setSearchError(data.error || 'Failed to search clients.');
+        }
+      } catch {
+        setSearchResults([]);
+        setSearchError('Network error while searching clients.');
+      } finally {
+        setSearchingClients(false);
+      }
+    }, 250);
+    return () => clearTimeout(timer);
+  }, [leadSearch, authHeaders]);
+
   const handleGenerate = async (e: React.FormEvent) => {
     e.preventDefault();
     if (creating) return;
@@ -107,15 +152,22 @@ export const PatientPortalManager: React.FC = () => {
       const res = await fetch(`${API_BASE_URL}/api/clinical/patient-invitations`, {
         method: 'POST',
         headers: authHeaders(),
-        body: JSON.stringify({ patientName: patientName.trim(), registeredPhone: registeredPhone.trim(), branch }),
+        body: JSON.stringify({
+          patientName: patientName.trim(),
+          registeredPhone: registeredPhone.trim(),
+          branch,
+          customerId: selectedCustomerId,
+        }),
       });
       const data = await res.json();
       if (res.ok && data.success) {
-        const url = `${window.location.origin}/patient-assessment/${data.data.rawToken}`;
+        const url = data.data.invitationUrl && String(data.data.invitationUrl).startsWith('http')
+          ? data.data.invitationUrl
+          : `${window.location.origin}/patient-assessment/${data.data.rawToken}`;
         const phoneDigits = registeredPhone.replace(/\D/g, '').replace(/^94/, '').replace(/^0/, '');
         const matchedLead = selectedLeadId
           ? { id: selectedLeadId }
-          : (leads || []).find((l: any) => String(l.phone || '').replace(/\D/g, '').replace(/^94/, '').replace(/^0/, '') === phoneDigits);
+          : (leads || []).find((l: any) => String(l.customer?.whatsappNumber || l.phone || '').replace(/\D/g, '').replace(/^94/, '').replace(/^0/, '') === phoneDigits);
         setSuccessDialog({
           url,
           expiresAt: data.data.expiresAt,
@@ -125,6 +177,7 @@ export const PatientPortalManager: React.FC = () => {
         });
         setPatientName('');
         setRegisteredPhone('');
+        setSelectedCustomerId(null);
         setSelectedLeadId(null);
         setBranch('Colombo');
         void loadData();
@@ -187,12 +240,14 @@ export const PatientPortalManager: React.FC = () => {
 
   const matchingLeads = normalizedQuery
     ? (leads || []).filter((l: any) => {
-        const nameMatch = String(l.name || '').toLowerCase().includes(normalizedQuery);
-        const rawPhone = String(l.phone || '');
+        const leadName = String(l.customer?.displayName || l.name || '');
+        const rawPhone = String(l.customer?.whatsappNumber || l.phone || '');
+        const leadEmail = String(l.customer?.email || l.email || '');
+        const nameMatch = leadName.toLowerCase().includes(normalizedQuery);
         const phoneDigits = rawPhone.replace(/\D/g, '').replace(/^94/, '').replace(/^0/, '');
         const phoneMatch = rawPhone.toLowerCase().includes(normalizedQuery) ||
           (queryDigits.length >= 2 && phoneDigits.includes(queryDigits));
-        const emailMatch = String(l.email || '').toLowerCase().includes(normalizedQuery);
+        const emailMatch = leadEmail.toLowerCase().includes(normalizedQuery);
         return nameMatch || phoneMatch || emailMatch;
       }).slice(0, 8)
     : [];
@@ -230,29 +285,42 @@ export const PatientPortalManager: React.FC = () => {
             onChange={(e) => setLeadSearch(e.target.value)}
             className="w-full rounded-xl border border-[#E0E5E7] dark:border-[#222D34] bg-[#F0F2F5] dark:bg-[#202C33] pl-10 pr-4 py-2.5 text-xs transition focus:border-teal-500 focus:outline-none"
           />
-          {normalizedQuery.length > 0 && (
+          {leadSearch.trim().length > 0 && (
             <div className="absolute z-20 mt-1.5 w-full rounded-xl border border-[#E0E5E7] dark:border-[#222D34] bg-white dark:bg-[#202C33] shadow-xl divide-y divide-slate-100 dark:divide-[#222D34] overflow-hidden">
-              {matchingLeads.length > 0 ? (
-                matchingLeads.map((l: any) => (
+              {searchingClients ? (
+                <div className="px-4 py-3 text-xs text-[#667781] dark:text-[#8696A0]">
+                  Searching CRM &amp; WhatsApp clients...
+                </div>
+              ) : searchError ? (
+                <div className="px-4 py-3 text-xs text-rose-500">
+                  {searchError}
+                </div>
+              ) : searchResults.length > 0 ? (
+                searchResults.map((c) => (
                   <button
-                    key={l.id}
+                    key={c.customerId}
                     type="button"
                     onClick={() => {
-                      setPatientName(l.name || '');
-                      setRegisteredPhone(l.phone || '');
-                      setSelectedLeadId(l.id || null);
-                      setBranch(l.branch || 'Colombo');
+                      setPatientName(c.displayName || '');
+                      setRegisteredPhone(c.whatsappNumber || c.phoneNumber || '');
+                      setSelectedCustomerId(c.customerId);
+                      setSelectedLeadId(c.leadId || null);
                       setLeadSearch('');
                     }}
-                    className="w-full text-left px-4 py-2.5 text-xs hover:bg-teal-500/10 transition flex items-center justify-between"
+                    className="w-full text-left px-4 py-2.5 text-xs hover:bg-teal-500/10 transition flex items-center justify-between gap-2"
                   >
-                    <span className="font-semibold">{l.name || 'Unnamed Lead'}</span>
-                    <span className="text-[#667781] dark:text-[#8696A0] font-mono">{l.phone}</span>
+                    <div className="flex items-center gap-2 min-w-0">
+                      <span className="font-semibold truncate">{c.displayName || 'Unnamed Client'}</span>
+                      <span className="shrink-0 rounded-md bg-teal-500/10 px-1.5 py-0.5 text-[10px] font-medium text-teal-600 dark:text-teal-400">
+                        {c.source}
+                      </span>
+                    </div>
+                    <span className="text-[#667781] dark:text-[#8696A0] font-mono shrink-0">{c.whatsappNumber || c.phoneNumber}</span>
                   </button>
                 ))
               ) : (
                 <div className="px-4 py-3 text-xs text-[#667781] dark:text-[#8696A0]">
-                  No matching CRM leads found for "{leadSearch.trim()}".
+                  No matching CRM or WhatsApp clients found for &ldquo;{leadSearch.trim()}&rdquo;.
                 </div>
               )}
             </div>

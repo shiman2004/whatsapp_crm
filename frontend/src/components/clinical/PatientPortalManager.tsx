@@ -1,5 +1,8 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Link2, Copy, Send, RefreshCw, Ban, FileText, ExternalLink } from 'lucide-react';
+import {
+  Link2, Copy, Send, RefreshCw, Ban, FileText, ExternalLink, Search,
+  CheckCircle2, X, UserCheck, ShieldAlert, Eye,
+} from 'lucide-react';
 import { API_BASE_URL } from '../../config/api';
 import { useCrm } from '../../context/CrmContext';
 
@@ -10,6 +13,7 @@ interface Invitation {
   branch: string;
   status: string;
   expiresAt: string;
+  createdAt: string;
   submittedAt?: string | null;
 }
 
@@ -17,26 +21,52 @@ interface Submission {
   id: string;
   patientName: string;
   contactNumber: string;
+  email?: string;
   branch: string;
   requestedServices: string[];
   concerns?: string;
+  medicalHistory?: { existingConditions?: string; previousTreatments?: string };
+  currentMedications?: string[];
+  allergies?: string[];
+  assignedCoordinator?: string | null;
   reviewStatus: string;
   submittedAt: string;
   internalNotes: Array<{ id: string; text: string; byName: string; at: string }>;
   files: Array<{ id: string; originalFilename: string; detectedMimeType: string; fileSize: number }>;
 }
 
+const INV_BADGE: Record<string, string> = {
+  CREATED: 'bg-slate-500/15 text-slate-400 border-slate-500/30',
+  SENT: 'bg-sky-500/15 text-sky-400 border-sky-500/30',
+  VERIFIED: 'bg-teal-500/15 text-teal-400 border-teal-500/30',
+  SUBMITTED: 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30',
+  EXPIRED: 'bg-amber-500/15 text-amber-400 border-amber-500/30',
+  REVOKED: 'bg-rose-500/15 text-rose-400 border-rose-500/30',
+};
+
 export const PatientPortalManager: React.FC = () => {
-  const { getAuthToken, notify } = useCrm();
+  const { getAuthToken, notify, leads } = useCrm();
   const [invitations, setInvitations] = useState<Invitation[]>([]);
   const [submissions, setSubmissions] = useState<Submission[]>([]);
+  const [loading, setLoading] = useState(false);
+
+  // Invitation generator
+  const [leadSearch, setLeadSearch] = useState('');
   const [patientName, setPatientName] = useState('');
   const [registeredPhone, setRegisteredPhone] = useState('');
   const [branch, setBranch] = useState('Colombo');
-  const [generatedLink, setGeneratedLink] = useState('');
-  const [selectedSub, setSelectedSub] = useState<Submission | null>(null);
-  const [noteText, setNoteText] = useState('');
+  const [successDialog, setSuccessDialog] = useState<{ url: string; expiresAt: string; patientName: string } | null>(null);
+
+  // Invitations table filters & confirmation
+  const [invSearch, setInvSearch] = useState('');
+  const [invStatus, setInvStatus] = useState('ALL');
+  const [confirmAction, setConfirmAction] = useState<{ type: 'revoke' | 'resend'; id: string; name: string } | null>(null);
+
+  // Submissions table & detail drawer
   const [statusFilter, setStatusFilter] = useState('ALL');
+  const [selectedSub, setSelectedSub] = useState<Submission | null>(null);
+  const [detailTab, setDetailTab] = useState<'overview' | 'medical' | 'documents' | 'review'>('overview');
+  const [noteText, setNoteText] = useState('');
 
   const authHeaders = useCallback(() => ({
     'Content-Type': 'application/json',
@@ -44,17 +74,22 @@ export const PatientPortalManager: React.FC = () => {
   }), [getAuthToken]);
 
   const loadData = useCallback(async () => {
-    const [invRes, subRes] = await Promise.all([
-      fetch(`${API_BASE_URL}/api/clinical/patient-invitations`, { headers: authHeaders() }),
-      fetch(`${API_BASE_URL}/api/clinical/patient-submissions`, { headers: authHeaders() }),
-    ]);
-    if (invRes.ok) {
-      const d = await invRes.json();
-      setInvitations(d.data || []);
-    }
-    if (subRes.ok) {
-      const d = await subRes.json();
-      setSubmissions(d.data || []);
+    setLoading(true);
+    try {
+      const [invRes, subRes] = await Promise.all([
+        fetch(`${API_BASE_URL}/api/clinical/patient-invitations`, { headers: authHeaders() }),
+        fetch(`${API_BASE_URL}/api/clinical/patient-submissions`, { headers: authHeaders() }),
+      ]);
+      if (invRes.ok) {
+        const d = await invRes.json();
+        setInvitations(d.data || []);
+      }
+      if (subRes.ok) {
+        const d = await subRes.json();
+        setSubmissions(d.data || []);
+      }
+    } finally {
+      setLoading(false);
     }
   }, [authHeaders]);
 
@@ -70,30 +105,30 @@ export const PatientPortalManager: React.FC = () => {
     const data = await res.json();
     if (res.ok && data.success) {
       const url = `${window.location.origin}/patient-assessment/${data.data.rawToken}`;
-      setGeneratedLink(url);
+      setSuccessDialog({ url, expiresAt: data.data.expiresAt, patientName: data.data.patientName });
       setPatientName('');
       setRegisteredPhone('');
-      notify('Assessment Link Generated', 'Copy or send the link to the patient.', 'success');
       void loadData();
     } else {
       notify('Error', data.error || 'Failed to generate link.', 'warning');
     }
   };
 
-  const handleRevoke = async (id: string) => {
-    await fetch(`${API_BASE_URL}/api/clinical/patient-invitations/${id}/revoke`, { method: 'POST', headers: authHeaders() });
-    void loadData();
-  };
-
-  const handleResend = async (id: string) => {
-    const res = await fetch(`${API_BASE_URL}/api/clinical/patient-invitations/${id}/resend`, { method: 'POST', headers: authHeaders() });
-    const data = await res.json();
-    if (res.ok && data.success) {
-      const url = `${window.location.origin}/patient-assessment/${data.data.rawToken}`;
-      setGeneratedLink(url);
-      notify('Link Renewed', 'A new assessment link has been generated.', 'success');
-      void loadData();
+  const executeConfirmAction = async () => {
+    if (!confirmAction) return;
+    if (confirmAction.type === 'revoke') {
+      await fetch(`${API_BASE_URL}/api/clinical/patient-invitations/${confirmAction.id}/revoke`, { method: 'POST', headers: authHeaders() });
+      notify('Revoked', 'Invitation has been revoked.', 'info');
+    } else {
+      const res = await fetch(`${API_BASE_URL}/api/clinical/patient-invitations/${confirmAction.id}/resend`, { method: 'POST', headers: authHeaders() });
+      const data = await res.json();
+      if (res.ok && data.success) {
+        const url = `${window.location.origin}/patient-assessment/${data.data.rawToken}`;
+        setSuccessDialog({ url, expiresAt: data.data.expiresAt, patientName: confirmAction.name });
+      }
     }
+    setConfirmAction(null);
+    void loadData();
   };
 
   const handleUpdateSubmission = async (id: string, reviewStatus: string) => {
@@ -123,82 +158,142 @@ export const PatientPortalManager: React.FC = () => {
     }
   };
 
+  const matchingLeads = leadSearch.trim()
+    ? leads.filter((l: any) =>
+        String(l.name || '').toLowerCase().includes(leadSearch.toLowerCase()) ||
+        String(l.phone || '').includes(leadSearch.trim())
+      ).slice(0, 6)
+    : [];
+
+  const filteredInvitations = invitations.filter((inv) => {
+    const matchesSearch = !invSearch.trim() ||
+      inv.patientName.toLowerCase().includes(invSearch.toLowerCase()) ||
+      inv.registeredPhone.includes(invSearch.trim());
+    const matchesStatus = invStatus === 'ALL' || inv.status === invStatus;
+    return matchesSearch && matchesStatus;
+  });
+
   const filteredSubmissions = submissions.filter((s) => statusFilter === 'ALL' || s.reviewStatus === statusFilter);
 
   return (
     <div className="space-y-6">
-      {/* Generate Invitation */}
-      <div className="rounded-2xl border border-slate-200 dark:border-[#222D34] bg-white dark:bg-[#111B21] p-5 space-y-4">
-        <div className="flex items-center gap-2 font-bold text-sm">
-          <Link2 className="h-4 w-4 text-teal-600" />
-          <span>Generate Patient Assessment Link</span>
+      {/* Create Patient Assessment Invitation */}
+      <div className="rounded-2xl border border-[#E0E5E7] dark:border-[#222D34] bg-white dark:bg-[#111B21] p-5 space-y-4 shadow-xs">
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-2.5">
+            <div className="rounded-lg bg-teal-500/10 p-2 text-teal-500">
+              <Link2 className="h-4 w-4" />
+            </div>
+            <div>
+              <h2 className="text-sm font-bold">Create Patient Assessment Invitation</h2>
+              <p className="text-xs text-[#667781] dark:text-[#8696A0]">Search a CRM lead or enter details to generate a single-use encrypted link.</p>
+            </div>
+          </div>
         </div>
+
+        <div className="relative">
+          <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
+          <input
+            type="search"
+            placeholder="Search existing CRM lead by patient name or phone number..."
+            value={leadSearch}
+            onChange={(e) => setLeadSearch(e.target.value)}
+            className="w-full rounded-xl border border-[#E0E5E7] dark:border-[#222D34] bg-[#F0F2F5] dark:bg-[#202C33] pl-9 pr-3 py-2 text-xs focus:border-teal-500 focus:outline-none"
+          />
+          {matchingLeads.length > 0 && (
+            <div className="absolute z-20 mt-1 w-full rounded-xl border border-[#E0E5E7] dark:border-[#222D34] bg-white dark:bg-[#202C33] shadow-xl divide-y divide-slate-100 dark:divide-[#222D34]">
+              {matchingLeads.map((l: any) => (
+                <button
+                  key={l.id}
+                  type="button"
+                  onClick={() => {
+                    setPatientName(l.name || '');
+                    setRegisteredPhone(l.phone || '');
+                    if (l.branch) setBranch(l.branch);
+                    setLeadSearch('');
+                  }}
+                  className="w-full text-left px-3.5 py-2.5 text-xs hover:bg-teal-500/10 flex items-center justify-between"
+                >
+                  <span className="font-semibold">{l.name}</span>
+                  <span className="text-slate-400">{l.phone}</span>
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+
         <form onSubmit={handleGenerate} className="grid grid-cols-1 sm:grid-cols-4 gap-3">
           <input required placeholder="Patient Name" value={patientName} onChange={(e) => setPatientName(e.target.value)}
-            className="rounded-xl border border-slate-200 dark:border-[#222D34] bg-slate-50 dark:bg-[#202C33] px-3 py-2 text-xs" />
+            className="rounded-xl border border-[#E0E5E7] dark:border-[#222D34] bg-[#F0F2F5] dark:bg-[#202C33] px-3 py-2 text-xs focus:border-teal-500 focus:outline-none" />
           <input required placeholder="Registered Phone (+94...)" value={registeredPhone} onChange={(e) => setRegisteredPhone(e.target.value)}
-            className="rounded-xl border border-slate-200 dark:border-[#222D34] bg-slate-50 dark:bg-[#202C33] px-3 py-2 text-xs" />
+            className="rounded-xl border border-[#E0E5E7] dark:border-[#222D34] bg-[#F0F2F5] dark:bg-[#202C33] px-3 py-2 text-xs focus:border-teal-500 focus:outline-none" />
           <select value={branch} onChange={(e) => setBranch(e.target.value)}
-            className="rounded-xl border border-slate-200 dark:border-[#222D34] bg-slate-50 dark:bg-[#202C33] px-3 py-2 text-xs">
+            className="rounded-xl border border-[#E0E5E7] dark:border-[#222D34] bg-[#F0F2F5] dark:bg-[#202C33] px-3 py-2 text-xs focus:border-teal-500 focus:outline-none">
             <option value="Colombo">Colombo</option>
-            <option value="Kandy">Kandy</option>
-            <option value="Galle">Galle</option>
           </select>
-          <button type="submit" className="rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-xs font-semibold px-4 py-2">
+          <button type="submit" className="rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-xs font-semibold px-4 py-2 transition shadow-xs">
             Generate Assessment Link
           </button>
         </form>
-
-        {generatedLink && (
-          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-teal-500/10 border border-teal-500/30 p-3 text-xs">
-            <span className="truncate font-mono">{generatedLink}</span>
-            <div className="flex items-center gap-2">
-              <button type="button" onClick={() => { void navigator.clipboard.writeText(generatedLink); notify('Copied', 'Link copied to clipboard.', 'success'); }}
-                className="inline-flex items-center gap-1 rounded-lg bg-white dark:bg-[#202C33] px-2.5 py-1 font-semibold border border-slate-200 dark:border-[#222D34]">
-                <Copy className="h-3.5 w-3.5" /> Copy
-              </button>
-              <a href={`https://wa.me/?text=${encodeURIComponent(`Please complete your secure patient assessment: ${generatedLink}`)}`}
-                target="_blank" rel="noopener noreferrer"
-                className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 text-white px-2.5 py-1 font-semibold">
-                <Send className="h-3.5 w-3.5" /> WhatsApp
-              </a>
-            </div>
-          </div>
-        )}
       </div>
 
-      {/* Invitations List */}
-      <div className="rounded-2xl border border-slate-200 dark:border-[#222D34] bg-white dark:bg-[#111B21] p-5 space-y-3">
-        <div className="flex items-center justify-between">
-          <h3 className="text-sm font-bold">Recent Invitations ({invitations.length})</h3>
-          <button type="button" onClick={() => void loadData()} className="text-xs text-teal-600 inline-flex items-center gap-1">
-            <RefreshCw className="h-3.5 w-3.5" /> Refresh
-          </button>
+      {/* Recent Invitations Table */}
+      <div className="rounded-2xl border border-[#E0E5E7] dark:border-[#222D34] bg-white dark:bg-[#111B21] p-5 space-y-4 shadow-xs">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h3 className="text-sm font-bold">Recent Invitations ({filteredInvitations.length})</h3>
+          <div className="flex flex-wrap items-center gap-2">
+            <input
+              type="search"
+              placeholder="Search invitations..."
+              value={invSearch}
+              onChange={(e) => setInvSearch(e.target.value)}
+              className="rounded-xl border border-[#E0E5E7] dark:border-[#222D34] bg-[#F0F2F5] dark:bg-[#202C33] px-3 py-1.5 text-xs"
+            />
+            <select value={invStatus} onChange={(e) => setInvStatus(e.target.value)}
+              className="rounded-xl border border-[#E0E5E7] dark:border-[#222D34] bg-[#F0F2F5] dark:bg-[#202C33] px-3 py-1.5 text-xs">
+              <option value="ALL">All Statuses</option>
+              <option value="CREATED">Pending</option>
+              <option value="VERIFIED">Verified</option>
+              <option value="SUBMITTED">Submitted</option>
+              <option value="EXPIRED">Expired</option>
+              <option value="REVOKED">Revoked</option>
+            </select>
+            <button type="button" onClick={() => void loadData()} disabled={loading} className="inline-flex items-center gap-1 rounded-xl border border-[#E0E5E7] dark:border-[#222D34] px-3 py-1.5 text-xs font-semibold">
+              <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} /> Refresh
+            </button>
+          </div>
         </div>
+
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs">
-            <thead className="text-slate-400 border-b border-slate-100 dark:border-[#222D34]">
+            <thead className="text-[#667781] dark:text-[#8696A0] border-b border-[#E0E5E7] dark:border-[#222D34]">
               <tr>
-                <th className="py-2">Patient</th>
-                <th className="py-2">Phone</th>
-                <th className="py-2">Status</th>
-                <th className="py-2">Expires</th>
-                <th className="py-2 text-right">Actions</th>
+                <th className="py-2.5 pr-3">Patient</th>
+                <th className="py-2.5 pr-3">Contact Number</th>
+                <th className="py-2.5 pr-3">Branch</th>
+                <th className="py-2.5 pr-3">Status</th>
+                <th className="py-2.5 pr-3">Expiry Date</th>
+                <th className="py-2.5 text-right">Actions</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100 dark:divide-[#222D34]">
-              {invitations.map((inv) => (
-                <tr key={inv.id}>
-                  <td className="py-2 font-medium">{inv.patientName}</td>
-                  <td className="py-2">{inv.registeredPhone}</td>
-                  <td className="py-2">{inv.status}</td>
-                  <td className="py-2">{new Date(inv.expiresAt).toLocaleDateString()}</td>
-                  <td className="py-2 text-right space-x-2">
+            <tbody className="divide-y divide-[#E0E5E7] dark:divide-[#222D34]">
+              {filteredInvitations.map((inv) => (
+                <tr key={inv.id} className="hover:bg-slate-50/50 dark:hover:bg-[#202C33]/40">
+                  <td className="py-2.5 pr-3 font-semibold">{inv.patientName}</td>
+                  <td className="py-2.5 pr-3">{inv.registeredPhone}</td>
+                  <td className="py-2.5 pr-3">{inv.branch}</td>
+                  <td className="py-2.5 pr-3">
+                    <span className={`inline-flex rounded-full border px-2.5 py-0.5 text-[10px] font-bold ${INV_BADGE[inv.status] || INV_BADGE.CREATED}`}>
+                      {inv.status}
+                    </span>
+                  </td>
+                  <td className="py-2.5 pr-3">{new Date(inv.expiresAt).toLocaleDateString()}</td>
+                  <td className="py-2.5 text-right space-x-3">
                     {inv.status !== 'SUBMITTED' && (
                       <>
-                        <button type="button" onClick={() => handleResend(inv.id)} className="text-teal-600 hover:underline">Resend</button>
+                        <button type="button" onClick={() => setConfirmAction({ type: 'resend', id: inv.id, name: inv.patientName })} className="text-teal-500 hover:underline font-semibold">Resend</button>
                         {inv.status !== 'REVOKED' && (
-                          <button type="button" onClick={() => handleRevoke(inv.id)} className="text-rose-500 hover:underline inline-flex items-center gap-0.5">
+                          <button type="button" onClick={() => setConfirmAction({ type: 'revoke', id: inv.id, name: inv.patientName })} className="text-rose-500 hover:underline font-semibold inline-flex items-center gap-0.5">
                             <Ban className="h-3 w-3" /> Revoke
                           </button>
                         )}
@@ -207,17 +302,22 @@ export const PatientPortalManager: React.FC = () => {
                   </td>
                 </tr>
               ))}
+              {filteredInvitations.length === 0 && (
+                <tr>
+                  <td colSpan={6} className="py-8 text-center text-[#667781] dark:text-[#8696A0]">No invitations found.</td>
+                </tr>
+              )}
             </tbody>
           </table>
         </div>
       </div>
 
-      {/* Submissions Dashboard */}
-      <div className="rounded-2xl border border-slate-200 dark:border-[#222D34] bg-white dark:bg-[#111B21] p-5 space-y-4">
+      {/* Patient Portal Submissions */}
+      <div className="rounded-2xl border border-[#E0E5E7] dark:border-[#222D34] bg-white dark:bg-[#111B21] p-5 space-y-4 shadow-xs">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h3 className="text-sm font-bold">Patient Portal Submissions ({filteredSubmissions.length})</h3>
           <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}
-            className="rounded-xl border border-slate-200 dark:border-[#222D34] bg-slate-50 dark:bg-[#202C33] px-3 py-1.5 text-xs">
+            className="rounded-xl border border-[#E0E5E7] dark:border-[#222D34] bg-[#F0F2F5] dark:bg-[#202C33] px-3 py-1.5 text-xs">
             <option value="ALL">All</option>
             <option value="SUBMITTED_BY_PATIENT">Pending</option>
             <option value="UNDER_CLINICAL_REVIEW">Under Review</option>
@@ -228,55 +328,174 @@ export const PatientPortalManager: React.FC = () => {
           </select>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          <div className="space-y-2">
-            {filteredSubmissions.map((sub) => (
-              <button
-                key={sub.id}
-                type="button"
-                onClick={() => setSelectedSub(sub)}
-                className={`w-full text-left rounded-xl border p-3 text-xs transition ${
-                  selectedSub?.id === sub.id ? 'border-teal-500 bg-teal-500/5' : 'border-slate-200 dark:border-[#222D34]'
-                }`}
-              >
-                <div className="flex justify-between font-semibold">
-                  <span>{sub.patientName}</span>
-                  <span className="text-teal-600">{sub.reviewStatus}</span>
-                </div>
-                <div className="text-slate-500 mt-1">{sub.contactNumber} · {sub.branch} · {sub.files?.length || 0} files</div>
-              </button>
-            ))}
-          </div>
-
-          {selectedSub && (
-            <div className="rounded-xl border border-slate-200 dark:border-[#222D34] p-4 space-y-3 text-xs">
-              <div className="font-bold text-sm">{selectedSub.patientName}</div>
-              <p className="text-slate-500">Concerns: {selectedSub.concerns || 'None specified'}</p>
-              {selectedSub.files?.length > 0 && (
-                <div className="space-y-1">
-                  <div className="font-semibold">Documents:</div>
-                  {selectedSub.files.map((f) => (
-                    <button key={f.id} type="button" onClick={() => handleOpenFile(selectedSub.id, f.id)}
-                      className="flex items-center gap-1.5 text-teal-600 hover:underline">
-                      <FileText className="h-3.5 w-3.5" /> {f.originalFilename} <ExternalLink className="h-3 w-3" />
+        <div className="overflow-x-auto">
+          <table className="w-full text-left text-xs">
+            <thead className="text-[#667781] dark:text-[#8696A0] border-b border-[#E0E5E7] dark:border-[#222D34]">
+              <tr>
+                <th className="py-2.5 pr-3">Patient Name</th>
+                <th className="py-2.5 pr-3">Contact Number</th>
+                <th className="py-2.5 pr-3">Branch</th>
+                <th className="py-2.5 pr-3">Submission Date</th>
+                <th className="py-2.5 pr-3">Status</th>
+                <th className="py-2.5 text-right">Actions</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-[#E0E5E7] dark:divide-[#222D34]">
+              {filteredSubmissions.map((sub) => (
+                <tr key={sub.id} className="hover:bg-slate-50/50 dark:hover:bg-[#202C33]/40">
+                  <td className="py-2.5 pr-3 font-semibold">{sub.patientName}</td>
+                  <td className="py-2.5 pr-3">{sub.contactNumber}</td>
+                  <td className="py-2.5 pr-3">{sub.branch}</td>
+                  <td className="py-2.5 pr-3">{new Date(sub.submittedAt).toLocaleDateString()}</td>
+                  <td className="py-2.5 pr-3">
+                    <span className="inline-flex rounded-full border border-teal-500/30 bg-teal-500/10 px-2.5 py-0.5 text-[10px] font-bold text-teal-400">
+                      {sub.reviewStatus}
+                    </span>
+                  </td>
+                  <td className="py-2.5 text-right">
+                    <button type="button" onClick={() => { setSelectedSub(sub); setDetailTab('overview'); }}
+                      className="inline-flex items-center gap-1 rounded-lg bg-teal-600/10 text-teal-500 px-2.5 py-1 font-semibold hover:bg-teal-600/20">
+                      <Eye className="h-3.5 w-3.5" /> View Assessment
                     </button>
-                  ))}
-                </div>
+                  </td>
+                </tr>
+              ))}
+              {filteredSubmissions.length === 0 && (
+                <tr>
+                  <td colSpan={6} className="py-8 text-center text-[#667781] dark:text-[#8696A0]">No submissions match the selected filter.</td>
+                </tr>
               )}
-              <textarea rows={2} placeholder="Add internal note..." value={noteText} onChange={(e) => setNoteText(e.target.value)}
-                className="w-full rounded-xl border border-slate-200 dark:border-[#222D34] bg-slate-50 dark:bg-[#202C33] p-2 text-xs" />
-              <div className="flex flex-wrap gap-2">
-                <button type="button" onClick={() => handleUpdateSubmission(selectedSub.id, 'UNDER_CLINICAL_REVIEW')}
-                  className="rounded-lg bg-teal-600 text-white px-3 py-1.5 font-semibold">Mark Under Review</button>
-                <button type="button" onClick={() => handleUpdateSubmission(selectedSub.id, 'CONTACTED')}
-                  className="rounded-lg bg-indigo-600 text-white px-3 py-1.5 font-semibold">Mark Contacted</button>
-                <button type="button" onClick={() => handleUpdateSubmission(selectedSub.id, 'CLOSED')}
-                  className="rounded-lg bg-slate-600 text-white px-3 py-1.5 font-semibold">Close</button>
-              </div>
-            </div>
-          )}
+            </tbody>
+          </table>
         </div>
       </div>
+
+      {/* Assessment Details Side Panel */}
+      {selectedSub && (
+        <div className="fixed inset-0 z-50 flex justify-end bg-black/50 backdrop-blur-xs">
+          <div className="w-full max-w-xl bg-white dark:bg-[#111B21] h-full overflow-y-auto p-6 space-y-5 shadow-2xl border-l border-[#E0E5E7] dark:border-[#222D34]">
+            <div className="flex items-center justify-between border-b border-[#E0E5E7] dark:border-[#222D34] pb-4">
+              <div>
+                <h3 className="text-lg font-bold">{selectedSub.patientName}</h3>
+                <p className="text-xs text-[#667781] dark:text-[#8696A0]">{selectedSub.contactNumber} · {selectedSub.branch}</p>
+              </div>
+              <button type="button" onClick={() => setSelectedSub(null)} className="rounded-lg p-1.5 hover:bg-slate-100 dark:hover:bg-[#202C33]">
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            <div className="flex gap-2 border-b border-[#E0E5E7] dark:border-[#222D34] pb-2 text-xs font-semibold">
+              {(['overview', 'medical', 'documents', 'review'] as const).map((t) => (
+                <button key={t} type="button" onClick={() => setDetailTab(t)}
+                  className={`px-3 py-1.5 rounded-lg capitalize ${detailTab === t ? 'bg-teal-600 text-white' : 'text-[#667781] dark:text-[#8696A0]'}`}>
+                  {t}
+                </button>
+              ))}
+            </div>
+
+            {detailTab === 'overview' && (
+              <div className="space-y-3 text-xs">
+                <div className="rounded-xl border border-[#E0E5E7] dark:border-[#222D34] p-3 space-y-1.5">
+                  <div><span className="text-slate-400">Email:</span> {selectedSub.email || '—'}</div>
+                  <div><span className="text-slate-400">Requested Services:</span> {selectedSub.requestedServices?.join(', ') || '—'}</div>
+                  <div><span className="text-slate-400">Submitted:</span> {new Date(selectedSub.submittedAt).toLocaleString()}</div>
+                  <div><span className="text-slate-400">Status:</span> {selectedSub.reviewStatus}</div>
+                </div>
+              </div>
+            )}
+
+            {detailTab === 'medical' && (
+              <div className="space-y-3 text-xs">
+                <div className="rounded-xl border border-[#E0E5E7] dark:border-[#222D34] p-3 space-y-2">
+                  <div><span className="font-semibold">Concerns:</span> {selectedSub.concerns || 'None'}</div>
+                  <div><span className="font-semibold">Existing Conditions:</span> {selectedSub.medicalHistory?.existingConditions || 'None'}</div>
+                  <div><span className="font-semibold">Medications:</span> {selectedSub.currentMedications?.join(', ') || 'None'}</div>
+                  <div><span className="font-semibold">Allergies:</span> {selectedSub.allergies?.join(', ') || 'None'}</div>
+                </div>
+              </div>
+            )}
+
+            {detailTab === 'documents' && (
+              <div className="space-y-2 text-xs">
+                {selectedSub.files?.length ? selectedSub.files.map((f) => (
+                  <button key={f.id} type="button" onClick={() => handleOpenFile(selectedSub.id, f.id)}
+                    className="w-full flex items-center justify-between rounded-xl border border-[#E0E5E7] dark:border-[#222D34] p-3 hover:border-teal-500">
+                    <span className="flex items-center gap-2 font-medium"><FileText className="h-4 w-4 text-teal-500" /> {f.originalFilename}</span>
+                    <ExternalLink className="h-4 w-4 text-slate-400" />
+                  </button>
+                )) : <p className="text-slate-400">No documents uploaded.</p>}
+              </div>
+            )}
+
+            {detailTab === 'review' && (
+              <div className="space-y-4 text-xs">
+                <textarea rows={3} placeholder="Add internal note..." value={noteText} onChange={(e) => setNoteText(e.target.value)}
+                  className="w-full rounded-xl border border-[#E0E5E7] dark:border-[#222D34] bg-[#F0F2F5] dark:bg-[#202C33] p-3" />
+                <div className="flex flex-wrap gap-2">
+                  <button type="button" onClick={() => handleUpdateSubmission(selectedSub.id, 'UNDER_CLINICAL_REVIEW')}
+                    className="rounded-xl bg-teal-600 text-white px-3.5 py-2 font-semibold">Mark Under Review</button>
+                  <button type="button" onClick={() => handleUpdateSubmission(selectedSub.id, 'CONTACTED')}
+                    className="rounded-xl bg-indigo-600 text-white px-3.5 py-2 font-semibold inline-flex items-center gap-1"><UserCheck className="h-3.5 w-3.5" /> Mark Contacted</button>
+                  <button type="button" onClick={() => handleUpdateSubmission(selectedSub.id, 'CLOSED')}
+                    className="rounded-xl bg-slate-600 text-white px-3.5 py-2 font-semibold">Close</button>
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* Invitation Success Dialog */}
+      {successDialog && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
+          <div className="w-full max-w-md rounded-2xl border border-[#E0E5E7] dark:border-[#222D34] bg-white dark:bg-[#111B21] p-6 space-y-4 shadow-2xl">
+            <div className="flex items-center gap-2.5 text-teal-500 font-bold">
+              <CheckCircle2 className="h-5 w-5" />
+              <span>Assessment Link Ready</span>
+            </div>
+            <p className="text-xs text-[#667781] dark:text-[#8696A0]">
+              Share this secure link with <strong>{successDialog.patientName}</strong>. Expires on {new Date(successDialog.expiresAt).toLocaleString()}.
+            </p>
+            <div className="rounded-xl bg-[#F0F2F5] dark:bg-[#202C33] p-3 text-xs font-mono break-all select-all">
+              {successDialog.url}
+            </div>
+            <div className="flex flex-wrap justify-end gap-2">
+              <button type="button" onClick={() => { void navigator.clipboard.writeText(successDialog.url); notify('Copied', 'Link copied.', 'success'); }}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-[#E0E5E7] dark:border-[#222D34] px-3.5 py-2 text-xs font-semibold">
+                <Copy className="h-3.5 w-3.5" /> Copy Link
+              </button>
+              <a href={`https://wa.me/?text=${encodeURIComponent(`Please complete your secure patient assessment: ${successDialog.url}`)}`}
+                target="_blank" rel="noopener noreferrer"
+                className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 text-white px-3.5 py-2 text-xs font-semibold">
+                <Send className="h-3.5 w-3.5" /> Send via WhatsApp
+              </a>
+              <button type="button" onClick={() => setSuccessDialog(null)}
+                className="rounded-xl bg-teal-600 text-white px-4 py-2 text-xs font-semibold">
+                Done
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Confirmation Dialog */}
+      {confirmAction && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
+          <div className="w-full max-w-sm rounded-2xl border border-[#E0E5E7] dark:border-[#222D34] bg-white dark:bg-[#111B21] p-5 space-y-4 shadow-2xl">
+            <div className="flex items-center gap-2 font-bold text-sm">
+              <ShieldAlert className="h-5 w-5 text-amber-500" />
+              <span>Confirm {confirmAction.type === 'revoke' ? 'Revocation' : 'Resend'}</span>
+            </div>
+            <p className="text-xs text-[#667781] dark:text-[#8696A0]">
+              Are you sure you want to {confirmAction.type} the assessment invitation for <strong>{confirmAction.name}</strong>?
+            </p>
+            <div className="flex justify-end gap-2">
+              <button type="button" onClick={() => setConfirmAction(null)} className="rounded-xl border border-[#E0E5E7] dark:border-[#222D34] px-3.5 py-1.5 text-xs font-semibold">Cancel</button>
+              <button type="button" onClick={() => void executeConfirmAction()} className="rounded-xl bg-rose-600 text-white px-3.5 py-1.5 text-xs font-semibold">Confirm</button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

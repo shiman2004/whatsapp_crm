@@ -339,8 +339,6 @@ export const PublicPatientAssessmentPortal: React.FC<{ token: string }> = ({ tok
                   <select value={form.branch} onChange={(e) => setForm({ ...form, branch: e.target.value })}
                     className="w-full rounded-xl border border-slate-200 dark:border-[#222D34] bg-slate-50 dark:bg-[#202C33] px-3 py-2 text-xs">
                     <option value="Colombo">Colombo</option>
-                    <option value="Kandy">Kandy</option>
-                    <option value="Galle">Galle</option>
                   </select>
                 </div>
                 <div className="sm:col-span-2">

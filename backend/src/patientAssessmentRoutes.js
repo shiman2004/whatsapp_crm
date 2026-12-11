@@ -82,14 +82,15 @@ function parseCookies(req) {
 }
 
 function buildCookieHeader(name, value, maxAgeSeconds, httpOnly = true) {
+  const isProd = process.env.NODE_ENV === 'production';
   const parts = [
     `${name}=${encodeURIComponent(value)}`,
     'Path=/',
     `Max-Age=${maxAgeSeconds}`,
-    'SameSite=Lax',
+    isProd ? 'SameSite=None' : 'SameSite=Lax',
   ];
   if (httpOnly) parts.push('HttpOnly');
-  if (process.env.NODE_ENV === 'production') parts.push('Secure');
+  if (isProd) parts.push('Secure');
   return parts.join('; ');
 }
 

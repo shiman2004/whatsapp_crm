@@ -37,6 +37,7 @@ const DoctorAvailabilityView = lazyWithChunkRecovery(() => import('./components/
 const DoctorScheduleView = lazyWithChunkRecovery(() => import('./components/appointments/DoctorScheduleView').then((m) => ({ default: m.DoctorScheduleView })));
 const MarketingModule = lazyWithChunkRecovery(() => import('./components/marketing/MarketingModule').then((m) => ({ default: m.MarketingModule })));
 const PatientAssessmentWorkspace = lazyWithChunkRecovery(() => import('./components/clinical/PatientAssessmentWorkspace').then((m) => ({ default: m.PatientAssessmentWorkspace })));
+const PublicPatientAssessmentPortal = lazyWithChunkRecovery(() => import('./components/clinical/PublicPatientAssessmentPortal').then((m) => ({ default: m.PublicPatientAssessmentPortal })));
 
 const NotFound: React.FC = () => (
   <div className="mx-auto mt-10 w-full max-w-xl">
@@ -174,6 +175,17 @@ const RootApp: React.FC = () => {
 };
 
 export default function App() {
+  const pathMatch = window.location.pathname.match(/^\/patient-assessment\/([^/]+)/) || window.location.hash.match(/^#\/patient-assessment\/([^/]+)/);
+  if (pathMatch && pathMatch[1]) {
+    return (
+      <ErrorBoundary fallbackTitle="Patient Assessment Portal Error">
+        <Suspense fallback={<InlineLoader />}>
+          <PublicPatientAssessmentPortal token={decodeURIComponent(pathMatch[1])} />
+        </Suspense>
+      </ErrorBoundary>
+    );
+  }
+
   return (
     <CrmProvider>
       <RootApp />

@@ -1445,3 +1445,116 @@ model WebhookEndpoint {
   @@index([isActive])
   @@map("webhook_endpoints")
 }
+
+
+// 31. Secure Patient Assessment Portal
+model PatientAssessmentInvitation {
+  id              String    @id @default(uuid()) @db.VarChar(50)
+  tokenHash       String    @unique @map("token_hash") @db.VarChar(128)
+  customerId      String?   @map("customer_id") @db.VarChar(50)
+  patientName     String    @map("patient_name") @db.VarChar(255)
+  registeredPhone String    @map("registered_phone") @db.VarChar(50)
+  branch          String?   @default("Colombo") @db.VarChar(80)
+  createdBy       String    @map("created_by") @db.VarChar(50)
+  expiresAt       DateTime  @map("expires_at")
+  verifiedAt      DateTime? @map("verified_at")
+  submittedAt     DateTime? @map("submitted_at")
+  revokedAt       DateTime? @map("revoked_at")
+  status          String    @default("CREATED") @db.VarChar(30)
+  createdAt       DateTime  @default(now()) @map("created_at")
+  updatedAt       DateTime  @updatedAt @map("updated_at")
+
+  submission      PatientAssessmentSubmission?
+  sessions        PatientAssessmentSession[]
+  audits          PatientAssessmentAudit[]
+
+  @@index([status])
+  @@index([expiresAt])
+  @@index([createdBy])
+  @@map("patient_assessment_invitations")
+}
+
+model PatientAssessmentSubmission {
+  id                  String    @id @default(uuid()) @db.VarChar(50)
+  invitationId        String    @unique @map("invitation_id") @db.VarChar(50)
+  clinicalRecordId    String?   @map("clinical_record_id") @db.VarChar(50)
+  patientName         String    @map("patient_name") @db.VarChar(255)
+  contactNumber       String    @map("contact_number") @db.VarChar(50)
+  email               String?   @db.VarChar(255)
+  dateOfBirth         String?   @map("date_of_birth") @db.VarChar(30)
+  age                 Int?
+  sex                 String?   @db.VarChar(40)
+  address             String?   @db.Text
+  branch              String?   @db.VarChar(80)
+  requestedServices   Json      @default("[]") @map("requested_services")
+  concerns            String?   @db.Text
+  medicalHistory      Json      @default("{}") @map("medical_history")
+  currentMedications  Json      @default("[]") @map("current_medications")
+  allergies           Json      @default("[]")
+  consent             Json      @default("{}")
+  internalNotes       Json      @default("[]") @map("internal_notes")
+  assignedCoordinator String?   @map("assigned_coordinator") @db.VarChar(50)
+  submittedAt         DateTime  @default(now()) @map("submitted_at")
+  reviewStatus        String    @default("SUBMITTED_BY_PATIENT") @map("review_status")
+  createdAt           DateTime  @default(now()) @map("created_at")
+  updatedAt           DateTime  @updatedAt @map("updated_at")
+
+  invitation          PatientAssessmentInvitation @relation(fields: [invitationId], references: [id], onDelete: Cascade)
+  files               PatientAssessmentFile[]
+  audits              PatientAssessmentAudit[]
+
+  @@index([reviewStatus])
+  @@index([assignedCoordinator])
+  @@map("patient_assessment_submissions")
+}
+
+model PatientAssessmentFile {
+  id               String   @id @default(uuid()) @db.VarChar(50)
+  submissionId     String?  @map("submission_id") @db.VarChar(50)
+  invitationId     String   @map("invitation_id") @db.VarChar(50)
+  storageObjectKey String   @unique @map("storage_object_key") @db.VarChar(500)
+  originalFilename String   @map("original_filename") @db.VarChar(255)
+  detectedMimeType String   @map("detected_mime_type") @db.VarChar(100)
+  fileSize         Int      @map("file_size")
+  uploadedAt       DateTime @default(now()) @map("uploaded_at")
+
+  submission       PatientAssessmentSubmission? @relation(fields: [submissionId], references: [id], onDelete: Cascade)
+
+  @@index([invitationId])
+  @@index([submissionId])
+  @@map("patient_assessment_files")
+}
+
+model PatientAssessmentSession {
+  id               String    @id @default(uuid()) @db.VarChar(50)
+  invitationId     String    @map("invitation_id") @db.VarChar(50)
+  sessionTokenHash String    @unique @map("session_token_hash") @db.VarChar(128)
+  expiresAt        DateTime  @map("expires_at")
+  revokedAt        DateTime? @map("revoked_at")
+  createdAt        DateTime  @default(now()) @map("created_at")
+
+  invitation       PatientAssessmentInvitation @relation(fields: [invitationId], references: [id], onDelete: Cascade)
+
+  @@index([invitationId])
+  @@index([expiresAt])
+  @@map("patient_assessment_sessions")
+}
+
+model PatientAssessmentAudit {
+  id           String   @id @default(uuid()) @db.VarChar(50)
+  actorId      String?  @map("actor_id") @db.VarChar(50)
+  invitationId String?  @map("invitation_id") @db.VarChar(50)
+  submissionId String?  @map("submission_id") @db.VarChar(50)
+  action       String   @db.VarChar(100)
+  outcome      String   @db.VarChar(30)
+  metadata     Json     @default("{}")
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  invitation   PatientAssessmentInvitation? @relation(fields: [invitationId], references: [id], onDelete: SetNull)
+  submission   PatientAssessmentSubmission? @relation(fields: [submissionId], references: [id], onDelete: SetNull)
+
+  @@index([invitationId])
+  @@index([submissionId])
+  @@index([action])
+  @@map("patient_assessment_audits")
+}

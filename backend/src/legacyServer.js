@@ -1,5 +1,6 @@
 import { handleStudentDatabaseRoutes } from './studentDatabaseRoutes.js';
 import { handleClinicalRoutes } from './clinicalRoutes.js';
+import { handlePatientAssessmentRoutes } from './patientAssessmentRoutes.js';
 import { JWT_SECRET } from './runtimeConfig.js';
 import {
   REQUEST_BODY_LIMITS,
@@ -2080,6 +2081,10 @@ const server = http.createServer(async (req, res) => {
   }
 
 
+  if (pathname.startsWith('/api/patient-assessment')) {
+    if (await handlePatientAssessmentRoutes(req, res, pathname, null)) return;
+  }
+
   // Strict Authentication Enforcement for All Protected CRM Routes (Deny by default)
   let authUser = null;
 
@@ -2138,6 +2143,7 @@ const server = http.createServer(async (req, res) => {
   if (await handleSettingsRoutes(req, res, pathname, authUser, correlationId)) return;
   if (await handleWhatsAppConnectionRoutes(req, res, pathname, authUser, correlationId, (event) => broadcastScopedSSE(null, event))) return;
   if (await handleStudentDatabaseRoutes(req, res, pathname, authUser)) return;
+  if (await handlePatientAssessmentRoutes(req, res, pathname, authUser)) return;
   if (await handleClinicalRoutes(req, res, pathname, authUser)) return;
   if (await handleCatalogRoutes(req, res, pathname, authUser)) return;
   if (await handleStaffRoutes(req, res, pathname, authUser, { CANONICAL_USERS, DELETED_USER_IDS, IS_TEST_ENV })) return;

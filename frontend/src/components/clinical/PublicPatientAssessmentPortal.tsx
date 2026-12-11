@@ -1,5 +1,18 @@
 import React, { useEffect, useState } from 'react';
-import { ShieldCheck, Lock, FileUp, Trash2, CheckCircle2, AlertTriangle, ArrowRight, ArrowLeft, Loader2 } from 'lucide-react';
+import {
+  ShieldCheck,
+  Lock,
+  FileUp,
+  Trash2,
+  CheckCircle2,
+  AlertTriangle,
+  ArrowRight,
+  ArrowLeft,
+  Loader2,
+  Check,
+  FileText,
+  Phone,
+} from 'lucide-react';
 import { API_BASE_URL } from '../../config/api';
 
 interface UploadedFile {
@@ -10,6 +23,11 @@ interface UploadedFile {
 }
 
 const STEPS = ['Personal Info', 'Medical & Services', 'Documents', 'Consent & Submit'];
+
+const inputClass =
+  'w-full rounded-xl border border-slate-200 bg-slate-50/70 px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 transition focus:border-teal-600 focus:bg-white focus:outline-none focus:ring-4 focus:ring-teal-600/10';
+
+const labelClass = 'block text-xs font-semibold uppercase tracking-wide text-slate-600 mb-1.5';
 
 export const PublicPatientAssessmentPortal: React.FC<{ token: string }> = ({ token }) => {
   const [stage, setStage] = useState<'validating' | 'invalid' | 'verify_phone' | 'form' | 'submitted'>('validating');
@@ -220,267 +238,512 @@ export const PublicPatientAssessmentPortal: React.FC<{ token: string }> = ({ tok
   };
 
   return (
-    <div className="min-h-screen bg-slate-50 dark:bg-[#0B141A] text-slate-900 dark:text-slate-100 flex flex-col items-center justify-center p-4">
-      <div className="w-full max-w-2xl rounded-2xl border border-slate-200 dark:border-[#222D34] bg-white dark:bg-[#111B21] shadow-xl p-6 sm:p-8">
-        <div className="flex items-center gap-3 border-b border-slate-100 dark:border-[#222D34] pb-4 mb-6">
-          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-teal-600/15 text-teal-600 dark:text-teal-400">
-            <ShieldCheck className="h-5 w-5" />
-          </div>
-          <div>
-            <h1 className="text-lg font-bold">Secure Patient Assessment Portal</h1>
-            <p className="text-xs text-slate-500 dark:text-slate-400">Royal Wellness Center — Private &amp; Encrypted</p>
+    <div className="min-h-screen bg-[#F8FAFC] text-slate-900 flex flex-col items-center justify-center px-4 py-8 sm:px-6 overflow-x-hidden">
+      <div className="w-full max-w-2xl">
+        {/* Main Clinical Card */}
+        <div className="rounded-2xl border border-slate-200 bg-white shadow-sm overflow-hidden">
+          {/* Refined Clinic Header */}
+          <header className="border-b border-slate-200/80 bg-gradient-to-r from-teal-50/70 via-white to-slate-50/60 px-6 py-5 sm:px-8">
+            <div className="flex items-center justify-between gap-4">
+              <div className="flex items-center gap-3.5">
+                <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-teal-600 text-white shadow-sm">
+                  <ShieldCheck className="h-5 w-5" />
+                </div>
+                <div>
+                  <h1 className="text-base sm:text-lg font-bold tracking-tight text-slate-900">
+                    Royal Wellness Clinical Assessment
+                  </h1>
+                  <p className="text-xs text-slate-500 flex items-center gap-1.5 mt-0.5">
+                    <Lock className="h-3 w-3 text-teal-600 shrink-0" />
+                    <span>Encrypted &amp; Confidential · Single-Use Patient Portal</span>
+                  </p>
+                </div>
+              </div>
+            </div>
+          </header>
+
+          <div className="p-6 sm:p-8">
+            {errorMsg && (
+              <div
+                role="alert"
+                className="mb-6 flex items-start gap-2.5 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs sm:text-sm text-rose-800"
+              >
+                <AlertTriangle className="h-4 w-4 shrink-0 text-rose-600 mt-0.5" />
+                <span>{errorMsg}</span>
+              </div>
+            )}
+
+            {stage === 'validating' && (
+              <div className="flex flex-col items-center py-14 text-center">
+                <div className="flex h-12 w-12 items-center justify-center rounded-full bg-teal-50 mb-4">
+                  <Loader2 className="h-6 w-6 animate-spin text-teal-600" />
+                </div>
+                <h2 className="text-sm font-semibold text-slate-800">Verifying your secure link</h2>
+                <p className="text-xs text-slate-500 mt-1">Please wait a moment while we prepare your assessment...</p>
+              </div>
+            )}
+
+            {stage === 'invalid' && (
+              <div className="py-12 text-center space-y-3">
+                <div className="flex h-12 w-12 items-center justify-center rounded-full bg-rose-50 mx-auto">
+                  <AlertTriangle className="h-6 w-6 text-rose-600" />
+                </div>
+                <h2 className="text-base font-bold text-slate-900">Assessment Link Unavailable</h2>
+                <p className="text-sm text-slate-600 max-w-md mx-auto leading-relaxed">{errorMsg}</p>
+              </div>
+            )}
+
+            {stage === 'verify_phone' && (
+              <form onSubmit={handleVerifyPhone} className="space-y-5">
+                <div className="rounded-xl border border-slate-200 bg-slate-50/60 p-4 sm:p-5 space-y-2">
+                  <div className="flex items-center gap-2 text-sm font-semibold text-slate-900">
+                    <Phone className="h-4 w-4 text-teal-600" />
+                    <span>Verify Your Registered Mobile Number</span>
+                  </div>
+                  <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
+                    To protect your medical privacy, please enter the mobile number registered with our clinic to unlock your assessment form.
+                  </p>
+                </div>
+
+                <div>
+                  <label htmlFor="verify-phone-input" className={labelClass}>
+                    Registered Mobile Number
+                  </label>
+                  <input
+                    id="verify-phone-input"
+                    type="tel"
+                    required
+                    value={phoneInput}
+                    onChange={(e) => setPhoneInput(e.target.value)}
+                    placeholder="e.g. +94 77 123 4567"
+                    className={inputClass}
+                  />
+                </div>
+
+                <button
+                  type="submit"
+                  disabled={verifying}
+                  className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-teal-600 hover:bg-teal-700 active:bg-teal-800 text-white font-semibold py-3 px-4 text-sm transition shadow-sm disabled:opacity-50"
+                >
+                  {verifying ? (
+                    <>
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                      Verifying...
+                    </>
+                  ) : (
+                    <>
+                      Verify &amp; Continue
+                      <ArrowRight className="h-4 w-4" />
+                    </>
+                  )}
+                </button>
+              </form>
+            )}
+
+            {stage === 'form' && (
+              <form onSubmit={handleSubmit} className="space-y-7">
+                {/* 4-Step Progress Stepper */}
+                <nav aria-label="Assessment progress" className="pb-2">
+                  <ol className="grid grid-cols-4 gap-2 sm:gap-3">
+                    {STEPS.map((label, idx) => {
+                      const isCompleted = idx < step;
+                      const isCurrent = idx === step;
+                      return (
+                        <li key={label} className="flex flex-col items-center text-center">
+                          <div className="flex items-center w-full mb-2">
+                            <div
+                              className={`h-1 flex-1 rounded-full transition-colors ${
+                                idx === 0
+                                  ? 'bg-transparent'
+                                  : idx <= step
+                                  ? 'bg-teal-600'
+                                  : 'bg-slate-200'
+                              }`}
+                            />
+                            <div
+                              className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs font-bold transition-all ${
+                                isCompleted
+                                  ? 'bg-teal-600 text-white'
+                                  : isCurrent
+                                  ? 'bg-teal-600 text-white ring-4 ring-teal-600/15'
+                                  : 'bg-slate-100 text-slate-400 border border-slate-200'
+                              }`}
+                            >
+                              {isCompleted ? <Check className="h-3.5 w-3.5" /> : idx + 1}
+                            </div>
+                            <div
+                              className={`h-1 flex-1 rounded-full transition-colors ${
+                                idx === STEPS.length - 1
+                                  ? 'bg-transparent'
+                                  : idx < step
+                                  ? 'bg-teal-600'
+                                  : 'bg-slate-200'
+                              }`}
+                            />
+                          </div>
+                          <span
+                            className={`text-[11px] sm:text-xs font-medium leading-tight ${
+                              isCurrent
+                                ? 'text-teal-700 font-semibold'
+                                : isCompleted
+                                ? 'text-slate-700'
+                                : 'text-slate-400'
+                            }`}
+                          >
+                            {label}
+                          </span>
+                        </li>
+                      );
+                    })}
+                  </ol>
+                </nav>
+
+                {/* Step 1: Personal Info */}
+                {step === 0 && (
+                  <div className="space-y-4">
+                    <div className="border-b border-slate-100 pb-2">
+                      <h2 className="text-base font-bold text-slate-900">Personal Information</h2>
+                      <p className="text-xs text-slate-500 mt-0.5">
+                        Please confirm your contact and demographic details.
+                      </p>
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                      <div>
+                        <label className={labelClass}>Full Name *</label>
+                        <input
+                          required
+                          value={form.patientName}
+                          onChange={(e) => setForm({ ...form, patientName: e.target.value })}
+                          placeholder="Your full name"
+                          className={inputClass}
+                        />
+                      </div>
+                      <div>
+                        <label className={labelClass}>Registered Mobile</label>
+                        <input
+                          readOnly
+                          value={form.registeredPhone}
+                          className="w-full rounded-xl border border-slate-200 bg-slate-100 px-3.5 py-2.5 text-sm text-slate-500 cursor-not-allowed"
+                        />
+                      </div>
+                      <div>
+                        <label className={labelClass}>Email Address</label>
+                        <input
+                          type="email"
+                          value={form.email}
+                          onChange={(e) => setForm({ ...form, email: e.target.value })}
+                          placeholder="name@example.com"
+                          className={inputClass}
+                        />
+                      </div>
+                      <div className="grid grid-cols-2 gap-3">
+                        <div>
+                          <label className={labelClass}>Date of Birth</label>
+                          <input
+                            type="date"
+                            value={form.dateOfBirth}
+                            onChange={(e) => setForm({ ...form, dateOfBirth: e.target.value })}
+                            className={inputClass}
+                          />
+                        </div>
+                        <div>
+                          <label className={labelClass}>Age</label>
+                          <input
+                            type="number"
+                            min={1}
+                            max={120}
+                            value={form.age}
+                            onChange={(e) => setForm({ ...form, age: e.target.value })}
+                            placeholder="e.g. 34"
+                            className={inputClass}
+                          />
+                        </div>
+                      </div>
+                      <div>
+                        <label className={labelClass}>Sex</label>
+                        <select
+                          value={form.sex}
+                          onChange={(e) => setForm({ ...form, sex: e.target.value })}
+                          className={inputClass}
+                        >
+                          <option value="">Select</option>
+                          <option value="Female">Female</option>
+                          <option value="Male">Male</option>
+                          <option value="Other">Other</option>
+                        </select>
+                      </div>
+                      <div>
+                        <label className={labelClass}>Preferred Branch</label>
+                        <select
+                          value={form.branch}
+                          onChange={(e) => setForm({ ...form, branch: e.target.value })}
+                          className={inputClass}
+                        >
+                          <option value="Colombo">Colombo</option>
+                        </select>
+                      </div>
+                      <div className="sm:col-span-2">
+                        <label className={labelClass}>Address</label>
+                        <input
+                          value={form.address}
+                          onChange={(e) => setForm({ ...form, address: e.target.value })}
+                          placeholder="Street address, city"
+                          className={inputClass}
+                        />
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                {/* Step 2: Medical & Services */}
+                {step === 1 && (
+                  <div className="space-y-5">
+                    <div className="border-b border-slate-100 pb-2">
+                      <h2 className="text-base font-bold text-slate-900">Medical History &amp; Services</h2>
+                      <p className="text-xs text-slate-500 mt-0.5">
+                        Select the services you are interested in and share relevant health details.
+                      </p>
+                    </div>
+
+                    <div>
+                      <label className={labelClass}>Requested Services</label>
+                      <div className="flex flex-wrap gap-2 mt-1">
+                        {services.map((svc) => {
+                          const selected = form.requestedServices.includes(svc);
+                          return (
+                            <button
+                              key={svc}
+                              type="button"
+                              onClick={() => toggleService(svc)}
+                              className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-2 text-xs font-semibold border transition ${
+                                selected
+                                  ? 'bg-teal-600 text-white border-teal-600 shadow-sm'
+                                  : 'bg-white border-slate-200 text-slate-700 hover:border-teal-400 hover:bg-teal-50/50'
+                              }`}
+                            >
+                              {selected && <Check className="h-3.5 w-3.5" />}
+                              <span>{svc}</span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+
+                    <div>
+                      <label className={labelClass}>Main Health Concerns</label>
+                      <textarea
+                        rows={3}
+                        value={form.concerns}
+                        onChange={(e) => setForm({ ...form, concerns: e.target.value })}
+                        placeholder="Briefly describe your symptoms, goals, or questions for the doctor..."
+                        className={inputClass}
+                      />
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                      <div>
+                        <label className={labelClass}>Existing Medical Conditions</label>
+                        <input
+                          value={form.existingConditions}
+                          onChange={(e) => setForm({ ...form, existingConditions: e.target.value })}
+                          placeholder="e.g. Diabetes, Hypertension"
+                          className={inputClass}
+                        />
+                      </div>
+                      <div>
+                        <label className={labelClass}>Previous Treatments</label>
+                        <input
+                          value={form.previousTreatments}
+                          onChange={(e) => setForm({ ...form, previousTreatments: e.target.value })}
+                          placeholder="Any prior procedures or therapies"
+                          className={inputClass}
+                        />
+                      </div>
+                      <div>
+                        <label className={labelClass}>Current Medications (comma-separated)</label>
+                        <input
+                          value={form.currentMedications}
+                          onChange={(e) => setForm({ ...form, currentMedications: e.target.value })}
+                          placeholder="e.g. Metformin, Vitamin D"
+                          className={inputClass}
+                        />
+                      </div>
+                      <div>
+                        <label className={labelClass}>Known Allergies (comma-separated)</label>
+                        <input
+                          value={form.allergies}
+                          onChange={(e) => setForm({ ...form, allergies: e.target.value })}
+                          placeholder="e.g. Penicillin, Peanuts"
+                          className={inputClass}
+                        />
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                {/* Step 3: Documents */}
+                {step === 2 && (
+                  <div className="space-y-5">
+                    <div className="border-b border-slate-100 pb-2">
+                      <h2 className="text-base font-bold text-slate-900">Medical Documents</h2>
+                      <p className="text-xs text-slate-500 mt-0.5">
+                        Optionally upload lab reports, prescriptions, or relevant photos.
+                      </p>
+                    </div>
+
+                    <label className="flex flex-col items-center justify-center rounded-2xl border-2 border-dashed border-slate-300 bg-slate-50/60 px-6 py-8 text-center cursor-pointer hover:border-teal-500 hover:bg-teal-50/30 transition">
+                      <div className="flex h-12 w-12 items-center justify-center rounded-full bg-teal-50 text-teal-600 mb-3">
+                        {uploading ? (
+                          <Loader2 className="h-6 w-6 animate-spin" />
+                        ) : (
+                          <FileUp className="h-6 w-6" />
+                        )}
+                      </div>
+                      <span className="text-sm font-semibold text-slate-800">
+                        {uploading ? 'Uploading document...' : 'Click to upload medical reports or images'}
+                      </span>
+                      <span className="text-xs text-slate-500 mt-1">
+                        Supports JPEG, PNG, or PDF up to 10MB
+                      </span>
+                      <input
+                        type="file"
+                        accept=".jpg,.jpeg,.png,.pdf"
+                        className="hidden"
+                        onChange={handleFileUpload}
+                        disabled={uploading}
+                      />
+                    </label>
+
+                    {files.length > 0 && (
+                      <ul className="space-y-2.5">
+                        {files.map((f) => (
+                          <li
+                            key={f.id}
+                            className="flex items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white px-4 py-3 text-xs sm:text-sm"
+                          >
+                            <div className="flex items-center gap-2.5 min-w-0">
+                              <FileText className="h-4 w-4 shrink-0 text-teal-600" />
+                              <span className="truncate font-medium text-slate-800">
+                                {f.originalFilename}
+                              </span>
+                              <span className="shrink-0 text-xs text-slate-400">
+                                ({(f.fileSize / 1024).toFixed(1)} KB)
+                              </span>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteFile(f.id)}
+                              aria-label={`Remove ${f.originalFilename}`}
+                              className="shrink-0 rounded-lg p-1.5 text-rose-500 hover:bg-rose-50 hover:text-rose-600 transition"
+                            >
+                              <Trash2 className="h-4 w-4" />
+                            </button>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </div>
+                )}
+
+                {/* Step 4: Consent & Submit */}
+                {step === 3 && (
+                  <div className="space-y-5">
+                    <div className="border-b border-slate-100 pb-2">
+                      <h2 className="text-base font-bold text-slate-900">Informed Consent &amp; Review</h2>
+                      <p className="text-xs text-slate-500 mt-0.5">
+                        Please review our privacy notice and confirm your consent to submit.
+                      </p>
+                    </div>
+
+                    <div className="rounded-xl border border-slate-200 bg-slate-50/80 p-4 sm:p-5 text-xs sm:text-sm space-y-2.5 text-slate-600 leading-relaxed">
+                      <p className="font-bold text-slate-900">Informed Consent &amp; Privacy Notice</p>
+                      <p>
+                        Your personal and medical information is collected solely for clinical assessment and treatment planning at Royal Wellness Center.
+                      </p>
+                      <p>
+                        Only authorized coordinators, nurses, and doctors involved in your care can access your submission and uploaded documents. Files are stored in encrypted private storage.
+                      </p>
+                      <p>
+                        To update or request deletion of your records, please contact our clinic coordinator directly.
+                      </p>
+                    </div>
+
+                    <label className="flex items-start gap-3 rounded-xl border border-slate-200 bg-white p-4 cursor-pointer hover:border-teal-400 transition">
+                      <input
+                        type="checkbox"
+                        checked={form.consentAccepted}
+                        onChange={(e) => setForm({ ...form, consentAccepted: e.target.checked })}
+                        className="mt-0.5 h-4 w-4 rounded border-slate-300 text-teal-600 focus:ring-teal-600"
+                      />
+                      <span className="text-xs sm:text-sm text-slate-700 leading-relaxed">
+                        I confirm that the information provided is accurate and I consent to its use for my clinical assessment.
+                      </span>
+                    </label>
+                  </div>
+                )}
+
+                {/* Navigation Footer */}
+                <div className="flex items-center justify-between gap-3 pt-5 border-t border-slate-100">
+                  <button
+                    type="button"
+                    disabled={step === 0}
+                    onClick={() => setStep((s) => Math.max(0, s - 1))}
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 px-4 py-2.5 text-xs sm:text-sm font-semibold text-slate-700 transition disabled:opacity-40 disabled:pointer-events-none"
+                  >
+                    <ArrowLeft className="h-4 w-4" /> Previous
+                  </button>
+
+                  {step < STEPS.length - 1 ? (
+                    <button
+                      type="button"
+                      onClick={() => setStep((s) => Math.min(STEPS.length - 1, s + 1))}
+                      className="inline-flex items-center gap-1.5 rounded-xl bg-teal-600 hover:bg-teal-700 active:bg-teal-800 text-white px-5 py-2.5 text-xs sm:text-sm font-semibold transition shadow-sm"
+                    >
+                      Next <ArrowRight className="h-4 w-4" />
+                    </button>
+                  ) : (
+                    <button
+                      type="submit"
+                      disabled={submitting}
+                      className="inline-flex items-center gap-2 rounded-xl bg-teal-600 hover:bg-teal-700 active:bg-teal-800 text-white px-6 py-2.5 text-xs sm:text-sm font-semibold transition shadow-sm disabled:opacity-50"
+                    >
+                      {submitting ? (
+                        <>
+                          <Loader2 className="h-4 w-4 animate-spin" />
+                          Submitting...
+                        </>
+                      ) : (
+                        <>
+                          Submit Assessment
+                          <CheckCircle2 className="h-4 w-4" />
+                        </>
+                      )}
+                    </button>
+                  )}
+                </div>
+              </form>
+            )}
+
+            {stage === 'submitted' && (
+              <div className="py-12 text-center space-y-4">
+                <div className="flex h-14 w-14 items-center justify-center rounded-full bg-teal-50 text-teal-600 mx-auto">
+                  <CheckCircle2 className="h-8 w-8" />
+                </div>
+                <h2 className="text-lg sm:text-xl font-bold text-slate-900">
+                  Your assessment has been submitted and is Under Review.
+                </h2>
+                <p className="text-xs sm:text-sm text-slate-600 max-w-md mx-auto leading-relaxed">
+                  Thank you for completing your assessment. An authorized coordinator will review your information and contact you shortly.
+                </p>
+              </div>
+            )}
           </div>
         </div>
 
-        {errorMsg && (
-          <div className="mb-4 flex items-center gap-2 rounded-xl border border-rose-500/30 bg-rose-500/10 px-4 py-3 text-xs text-rose-700 dark:text-rose-300">
-            <AlertTriangle className="h-4 w-4 shrink-0" />
-            <span>{errorMsg}</span>
-          </div>
-        )}
-
-        {stage === 'validating' && (
-          <div className="flex flex-col items-center py-12 text-center">
-            <Loader2 className="h-8 w-8 animate-spin text-teal-600 mb-3" />
-            <p className="text-sm text-slate-500">Validating your secure assessment link...</p>
-          </div>
-        )}
-
-        {stage === 'invalid' && (
-          <div className="py-10 text-center space-y-3">
-            <AlertTriangle className="h-10 w-10 text-rose-500 mx-auto" />
-            <h2 className="text-base font-bold">Link Unavailable</h2>
-            <p className="text-xs text-slate-500 max-w-md mx-auto">{errorMsg}</p>
-          </div>
-        )}
-
-        {stage === 'verify_phone' && (
-          <form onSubmit={handleVerifyPhone} className="space-y-4">
-            <div className="flex items-center gap-2 text-sm font-semibold">
-              <Lock className="h-4 w-4 text-teal-600" />
-              <span>Verify Your Registered Mobile Number</span>
-            </div>
-            <p className="text-xs text-slate-500 dark:text-slate-400">
-              To protect your privacy, please enter the mobile number registered with our clinic to unlock your assessment form.
-            </p>
-            <input
-              type="tel"
-              required
-              value={phoneInput}
-              onChange={(e) => setPhoneInput(e.target.value)}
-              placeholder="e.g. +94 77 123 4567"
-              className="w-full rounded-xl border border-slate-200 dark:border-[#222D34] bg-slate-50 dark:bg-[#202C33] px-3.5 py-2.5 text-sm focus:border-teal-500 focus:outline-none"
-            />
-            <button
-              type="submit"
-              disabled={verifying}
-              className="w-full rounded-xl bg-teal-600 hover:bg-teal-700 text-white font-semibold py-2.5 text-sm transition disabled:opacity-50"
-            >
-              {verifying ? 'Verifying...' : 'Verify & Continue'}
-            </button>
-          </form>
-        )}
-
-        {stage === 'form' && (
-          <form onSubmit={handleSubmit} className="space-y-6">
-            {/* Stepper */}
-            <div className="flex items-center justify-between gap-2">
-              {STEPS.map((label, idx) => (
-                <div key={label} className="flex-1 text-center">
-                  <div className={`h-1.5 rounded-full mb-1.5 ${idx <= step ? 'bg-teal-600' : 'bg-slate-200 dark:bg-[#222D34]'}`} />
-                  <span className={`text-[11px] font-medium ${idx === step ? 'text-teal-600 dark:text-teal-400' : 'text-slate-400'}`}>
-                    {label}
-                  </span>
-                </div>
-              ))}
-            </div>
-
-            {step === 0 && (
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-xs font-semibold mb-1">Full Name *</label>
-                  <input required value={form.patientName} onChange={(e) => setForm({ ...form, patientName: e.target.value })}
-                    className="w-full rounded-xl border border-slate-200 dark:border-[#222D34] bg-slate-50 dark:bg-[#202C33] px-3 py-2 text-xs" />
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold mb-1">Registered Mobile</label>
-                  <input readOnly value={form.registeredPhone}
-                    className="w-full rounded-xl border border-slate-200 dark:border-[#222D34] bg-slate-100 dark:bg-[#1a242b] px-3 py-2 text-xs text-slate-500" />
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold mb-1">Email Address</label>
-                  <input type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })}
-                    className="w-full rounded-xl border border-slate-200 dark:border-[#222D34] bg-slate-50 dark:bg-[#202C33] px-3 py-2 text-xs" />
-                </div>
-                <div className="grid grid-cols-2 gap-2">
-                  <div>
-                    <label className="block text-xs font-semibold mb-1">Date of Birth</label>
-                    <input type="date" value={form.dateOfBirth} onChange={(e) => setForm({ ...form, dateOfBirth: e.target.value })}
-                      className="w-full rounded-xl border border-slate-200 dark:border-[#222D34] bg-slate-50 dark:bg-[#202C33] px-3 py-2 text-xs" />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-semibold mb-1">Age</label>
-                    <input type="number" min={1} max={120} value={form.age} onChange={(e) => setForm({ ...form, age: e.target.value })}
-                      className="w-full rounded-xl border border-slate-200 dark:border-[#222D34] bg-slate-50 dark:bg-[#202C33] px-3 py-2 text-xs" />
-                  </div>
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold mb-1">Sex</label>
-                  <select value={form.sex} onChange={(e) => setForm({ ...form, sex: e.target.value })}
-                    className="w-full rounded-xl border border-slate-200 dark:border-[#222D34] bg-slate-50 dark:bg-[#202C33] px-3 py-2 text-xs">
-                    <option value="">Select</option>
-                    <option value="Female">Female</option>
-                    <option value="Male">Male</option>
-                    <option value="Other">Other</option>
-                  </select>
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold mb-1">Preferred Branch</label>
-                  <select value={form.branch} onChange={(e) => setForm({ ...form, branch: e.target.value })}
-                    className="w-full rounded-xl border border-slate-200 dark:border-[#222D34] bg-slate-50 dark:bg-[#202C33] px-3 py-2 text-xs">
-                    <option value="Colombo">Colombo</option>
-                  </select>
-                </div>
-                <div className="sm:col-span-2">
-                  <label className="block text-xs font-semibold mb-1">Address</label>
-                  <input value={form.address} onChange={(e) => setForm({ ...form, address: e.target.value })}
-                    className="w-full rounded-xl border border-slate-200 dark:border-[#222D34] bg-slate-50 dark:bg-[#202C33] px-3 py-2 text-xs" />
-                </div>
-              </div>
-            )}
-
-            {step === 1 && (
-              <div className="space-y-4">
-                <div>
-                  <label className="block text-xs font-semibold mb-2">Requested Services</label>
-                  <div className="flex flex-wrap gap-2">
-                    {services.map((svc) => (
-                      <button
-                        key={svc}
-                        type="button"
-                        onClick={() => toggleService(svc)}
-                        className={`rounded-full px-3 py-1 text-xs font-medium border transition ${
-                          form.requestedServices.includes(svc)
-                            ? 'bg-teal-600 text-white border-teal-600'
-                            : 'border-slate-200 dark:border-[#222D34] text-slate-600 dark:text-slate-300'
-                        }`}
-                      >
-                        {svc}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold mb-1">Main Health Concerns</label>
-                  <textarea rows={3} value={form.concerns} onChange={(e) => setForm({ ...form, concerns: e.target.value })}
-                    className="w-full rounded-xl border border-slate-200 dark:border-[#222D34] bg-slate-50 dark:bg-[#202C33] px-3 py-2 text-xs" />
-                </div>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  <div>
-                    <label className="block text-xs font-semibold mb-1">Existing Medical Conditions</label>
-                    <input value={form.existingConditions} onChange={(e) => setForm({ ...form, existingConditions: e.target.value })}
-                      className="w-full rounded-xl border border-slate-200 dark:border-[#222D34] bg-slate-50 dark:bg-[#202C33] px-3 py-2 text-xs" />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-semibold mb-1">Previous Treatments</label>
-                    <input value={form.previousTreatments} onChange={(e) => setForm({ ...form, previousTreatments: e.target.value })}
-                      className="w-full rounded-xl border border-slate-200 dark:border-[#222D34] bg-slate-50 dark:bg-[#202C33] px-3 py-2 text-xs" />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-semibold mb-1">Current Medications (comma-separated)</label>
-                    <input value={form.currentMedications} onChange={(e) => setForm({ ...form, currentMedications: e.target.value })}
-                      className="w-full rounded-xl border border-slate-200 dark:border-[#222D34] bg-slate-50 dark:bg-[#202C33] px-3 py-2 text-xs" />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-semibold mb-1">Known Allergies (comma-separated)</label>
-                    <input value={form.allergies} onChange={(e) => setForm({ ...form, allergies: e.target.value })}
-                      className="w-full rounded-xl border border-slate-200 dark:border-[#222D34] bg-slate-50 dark:bg-[#202C33] px-3 py-2 text-xs" />
-                  </div>
-                </div>
-              </div>
-            )}
-
-            {step === 2 && (
-              <div className="space-y-4">
-                <label className="flex flex-col items-center justify-center rounded-xl border-2 border-dashed border-slate-300 dark:border-[#2A3942] p-6 cursor-pointer hover:border-teal-500 transition">
-                  <FileUp className="h-7 w-7 text-teal-600 mb-2" />
-                  <span className="text-xs font-semibold">{uploading ? 'Uploading...' : 'Upload Medical Reports or Images (JPEG, PNG, PDF up to 10MB)'}</span>
-                  <input type="file" accept=".jpg,.jpeg,.png,.pdf" className="hidden" onChange={handleFileUpload} disabled={uploading} />
-                </label>
-                {files.length > 0 && (
-                  <ul className="space-y-2">
-                    {files.map((f) => (
-                      <li key={f.id} className="flex items-center justify-between rounded-xl border border-slate-200 dark:border-[#222D34] px-3 py-2 text-xs">
-                        <span className="truncate">{f.originalFilename} ({(f.fileSize / 1024).toFixed(1)} KB)</span>
-                        <button type="button" onClick={() => handleDeleteFile(f.id)} className="text-rose-500 hover:text-rose-600">
-                          <Trash2 className="h-4 w-4" />
-                        </button>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </div>
-            )}
-
-            {step === 3 && (
-              <div className="space-y-4">
-                <div className="rounded-xl border border-slate-200 dark:border-[#222D34] bg-slate-50 dark:bg-[#202C33] p-4 text-xs space-y-2 text-slate-600 dark:text-slate-300">
-                  <p className="font-bold text-slate-900 dark:text-slate-100">Informed Consent &amp; Privacy Notice</p>
-                  <p>Your personal and medical information is collected solely for clinical assessment and treatment planning at Royal Wellness Center.</p>
-                  <p>Only authorized coordinators, nurses, and doctors involved in your care can access your submission and uploaded documents. Files are stored in encrypted private storage.</p>
-                  <p>To update or request deletion of your records, please contact our clinic coordinator directly.</p>
-                </div>
-                <label className="flex items-start gap-2.5 cursor-pointer text-xs">
-                  <input
-                    type="checkbox"
-                    checked={form.consentAccepted}
-                    onChange={(e) => setForm({ ...form, consentAccepted: e.target.checked })}
-                    className="mt-0.5 h-4 w-4 rounded border-slate-300 text-teal-600"
-                  />
-                  <span>I confirm that the information provided is accurate and I consent to its use for my clinical assessment.</span>
-                </label>
-              </div>
-            )}
-
-            <div className="flex items-center justify-between pt-4 border-t border-slate-100 dark:border-[#222D34]">
-              <button
-                type="button"
-                disabled={step === 0}
-                onClick={() => setStep((s) => Math.max(0, s - 1))}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 dark:border-[#222D34] px-4 py-2 text-xs font-semibold disabled:opacity-40"
-              >
-                <ArrowLeft className="h-3.5 w-3.5" /> Previous
-              </button>
-              {step < STEPS.length - 1 ? (
-                <button
-                  type="button"
-                  onClick={() => setStep((s) => Math.min(STEPS.length - 1, s + 1))}
-                  className="inline-flex items-center gap-1.5 rounded-xl bg-teal-600 hover:bg-teal-700 text-white px-4 py-2 text-xs font-semibold"
-                >
-                  Next <ArrowRight className="h-3.5 w-3.5" />
-                </button>
-              ) : (
-                <button
-                  type="submit"
-                  disabled={submitting}
-                  className="inline-flex items-center gap-1.5 rounded-xl bg-teal-600 hover:bg-teal-700 text-white px-5 py-2 text-xs font-semibold disabled:opacity-50"
-                >
-                  {submitting ? 'Submitting...' : 'Submit Assessment'}
-                </button>
-              )}
-            </div>
-          </form>
-        )}
-
-        {stage === 'submitted' && (
-          <div className="py-10 text-center space-y-3">
-            <CheckCircle2 className="h-12 w-12 text-teal-600 mx-auto" />
-            <h2 className="text-lg font-bold">Your assessment has been submitted and is Under Review.</h2>
-            <p className="text-xs text-slate-500 max-w-md mx-auto">
-              Thank you for completing your assessment. An authorized coordinator will review your information and contact you shortly.
-            </p>
-          </div>
-        )}
+        {/* Subtle Footer */}
+        <p className="mt-4 text-center text-[11px] text-slate-400">
+          Royal Wellness Center · Protected by end-to-end encrypted intake
+        </p>
       </div>
     </div>
   );

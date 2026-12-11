@@ -45,7 +45,7 @@ const INV_BADGE: Record<string, string> = {
 };
 
 export const PatientPortalManager: React.FC = () => {
-  const { getAuthToken, notify, leads } = useCrm();
+  const { getAuthToken, notify, leads, sendMessage, setSelectedLeadId: openLeadChat, setActiveNavTab } = useCrm();
   const [invitations, setInvitations] = useState<Invitation[]>([]);
   const [submissions, setSubmissions] = useState<Submission[]>([]);
   const [loading, setLoading] = useState(false);
@@ -54,8 +54,12 @@ export const PatientPortalManager: React.FC = () => {
   const [leadSearch, setLeadSearch] = useState('');
   const [patientName, setPatientName] = useState('');
   const [registeredPhone, setRegisteredPhone] = useState('');
+  const [selectedLeadId, setSelectedLeadId] = useState<string | null>(null);
   const [branch, setBranch] = useState('Colombo');
-  const [successDialog, setSuccessDialog] = useState<{ url: string; expiresAt: string; patientName: string } | null>(null);
+  const [creating, setCreating] = useState(false);
+  const [sendingWa, setSendingWa] = useState(false);
+  const [copiedLink, setCopiedLink] = useState(false);
+  const [successDialog, setSuccessDialog] = useState<{ url: string; expiresAt: string; patientName: string; registeredPhone?: string; leadId?: string | null } | null>(null);
 
   // Invitations table filters & confirmation
   const [invSearch, setInvSearch] = useState('');
@@ -97,20 +101,40 @@ export const PatientPortalManager: React.FC = () => {
 
   const handleGenerate = async (e: React.FormEvent) => {
     e.preventDefault();
-    const res = await fetch(`${API_BASE_URL}/api/clinical/patient-invitations`, {
-      method: 'POST',
-      headers: authHeaders(),
-      body: JSON.stringify({ patientName, registeredPhone, branch }),
-    });
-    const data = await res.json();
-    if (res.ok && data.success) {
-      const url = `${window.location.origin}/patient-assessment/${data.data.rawToken}`;
-      setSuccessDialog({ url, expiresAt: data.data.expiresAt, patientName: data.data.patientName });
-      setPatientName('');
-      setRegisteredPhone('');
-      void loadData();
-    } else {
-      notify('Error', data.error || 'Failed to generate link.', 'warning');
+    if (creating) return;
+    setCreating(true);
+    try {
+      const res = await fetch(`${API_BASE_URL}/api/clinical/patient-invitations`, {
+        method: 'POST',
+        headers: authHeaders(),
+        body: JSON.stringify({ patientName: patientName.trim(), registeredPhone: registeredPhone.trim(), branch }),
+      });
+      const data = await res.json();
+      if (res.ok && data.success) {
+        const url = `${window.location.origin}/patient-assessment/${data.data.rawToken}`;
+        const phoneDigits = registeredPhone.replace(/\D/g, '').replace(/^94/, '').replace(/^0/, '');
+        const matchedLead = selectedLeadId
+          ? { id: selectedLeadId }
+          : (leads || []).find((l: any) => String(l.phone || '').replace(/\D/g, '').replace(/^94/, '').replace(/^0/, '') === phoneDigits);
+        setSuccessDialog({
+          url,
+          expiresAt: data.data.expiresAt,
+          patientName: data.data.patientName,
+          registeredPhone: registeredPhone.trim(),
+          leadId: matchedLead?.id || null,
+        });
+        setPatientName('');
+        setRegisteredPhone('');
+        setSelectedLeadId(null);
+        setBranch('Colombo');
+        void loadData();
+      } else {
+        notify('Error', data.error || 'Failed to generate link.', 'warning');
+      }
+    } catch {
+      notify('Error', 'Network error while generating link.', 'warning');
+    } finally {
+      setCreating(false);
     }
   };
 
@@ -158,11 +182,19 @@ export const PatientPortalManager: React.FC = () => {
     }
   };
 
-  const matchingLeads = leadSearch.trim()
-    ? leads.filter((l: any) =>
-        String(l.name || '').toLowerCase().includes(leadSearch.toLowerCase()) ||
-        String(l.phone || '').includes(leadSearch.trim())
-      ).slice(0, 6)
+  const normalizedQuery = leadSearch.trim().toLowerCase();
+  const queryDigits = normalizedQuery.replace(/\D/g, '').replace(/^94/, '').replace(/^0/, '');
+
+  const matchingLeads = normalizedQuery
+    ? (leads || []).filter((l: any) => {
+        const nameMatch = String(l.name || '').toLowerCase().includes(normalizedQuery);
+        const rawPhone = String(l.phone || '');
+        const phoneDigits = rawPhone.replace(/\D/g, '').replace(/^94/, '').replace(/^0/, '');
+        const phoneMatch = rawPhone.toLowerCase().includes(normalizedQuery) ||
+          (queryDigits.length >= 2 && phoneDigits.includes(queryDigits));
+        const emailMatch = String(l.email || '').toLowerCase().includes(normalizedQuery);
+        return nameMatch || phoneMatch || emailMatch;
+      }).slice(0, 8)
     : [];
 
   const filteredInvitations = invitations.filter((inv) => {
@@ -178,61 +210,97 @@ export const PatientPortalManager: React.FC = () => {
   return (
     <div className="space-y-6">
       {/* Create Patient Assessment Invitation */}
-      <div className="rounded-2xl border border-[#E0E5E7] dark:border-[#222D34] bg-white dark:bg-[#111B21] p-5 space-y-4 shadow-xs">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2.5">
-            <div className="rounded-lg bg-teal-500/10 p-2 text-teal-500">
-              <Link2 className="h-4 w-4" />
-            </div>
-            <div>
-              <h2 className="text-sm font-bold">Create Patient Assessment Invitation</h2>
-              <p className="text-xs text-[#667781] dark:text-[#8696A0]">Search a CRM lead or enter details to generate a single-use encrypted link.</p>
-            </div>
+      <div className="rounded-2xl border border-[#E0E5E7] dark:border-[#222D34] bg-white dark:bg-[#111B21] p-5 sm:p-6 space-y-5 shadow-xs">
+        <div className="flex items-center gap-3">
+          <div className="rounded-xl bg-teal-500/10 p-2.5 text-teal-500 ring-1 ring-teal-500/20">
+            <Link2 className="h-5 w-5" />
+          </div>
+          <div>
+            <h2 className="text-base font-bold tracking-tight">Create Patient Assessment Invitation</h2>
+            <p className="text-xs text-[#667781] dark:text-[#8696A0]">Generate a secure, single-use patient assessment link.</p>
           </div>
         </div>
 
         <div className="relative">
-          <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
+          <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
           <input
             type="search"
-            placeholder="Search existing CRM lead by patient name or phone number..."
+            placeholder="Search existing CRM leads by patient name or phone number..."
             value={leadSearch}
             onChange={(e) => setLeadSearch(e.target.value)}
-            className="w-full rounded-xl border border-[#E0E5E7] dark:border-[#222D34] bg-[#F0F2F5] dark:bg-[#202C33] pl-9 pr-3 py-2 text-xs focus:border-teal-500 focus:outline-none"
+            className="w-full rounded-xl border border-[#E0E5E7] dark:border-[#222D34] bg-[#F0F2F5] dark:bg-[#202C33] pl-10 pr-4 py-2.5 text-xs transition focus:border-teal-500 focus:outline-none"
           />
-          {matchingLeads.length > 0 && (
-            <div className="absolute z-20 mt-1 w-full rounded-xl border border-[#E0E5E7] dark:border-[#222D34] bg-white dark:bg-[#202C33] shadow-xl divide-y divide-slate-100 dark:divide-[#222D34]">
-              {matchingLeads.map((l: any) => (
-                <button
-                  key={l.id}
-                  type="button"
-                  onClick={() => {
-                    setPatientName(l.name || '');
-                    setRegisteredPhone(l.phone || '');
-                    if (l.branch) setBranch(l.branch);
-                    setLeadSearch('');
-                  }}
-                  className="w-full text-left px-3.5 py-2.5 text-xs hover:bg-teal-500/10 flex items-center justify-between"
-                >
-                  <span className="font-semibold">{l.name}</span>
-                  <span className="text-slate-400">{l.phone}</span>
-                </button>
-              ))}
+          {normalizedQuery.length > 0 && (
+            <div className="absolute z-20 mt-1.5 w-full rounded-xl border border-[#E0E5E7] dark:border-[#222D34] bg-white dark:bg-[#202C33] shadow-xl divide-y divide-slate-100 dark:divide-[#222D34] overflow-hidden">
+              {matchingLeads.length > 0 ? (
+                matchingLeads.map((l: any) => (
+                  <button
+                    key={l.id}
+                    type="button"
+                    onClick={() => {
+                      setPatientName(l.name || '');
+                      setRegisteredPhone(l.phone || '');
+                      setSelectedLeadId(l.id || null);
+                      setBranch(l.branch || 'Colombo');
+                      setLeadSearch('');
+                    }}
+                    className="w-full text-left px-4 py-2.5 text-xs hover:bg-teal-500/10 transition flex items-center justify-between"
+                  >
+                    <span className="font-semibold">{l.name || 'Unnamed Lead'}</span>
+                    <span className="text-[#667781] dark:text-[#8696A0] font-mono">{l.phone}</span>
+                  </button>
+                ))
+              ) : (
+                <div className="px-4 py-3 text-xs text-[#667781] dark:text-[#8696A0]">
+                  No matching CRM leads found for "{leadSearch.trim()}".
+                </div>
+              )}
             </div>
           )}
         </div>
 
-        <form onSubmit={handleGenerate} className="grid grid-cols-1 sm:grid-cols-4 gap-3">
-          <input required placeholder="Patient Name" value={patientName} onChange={(e) => setPatientName(e.target.value)}
-            className="rounded-xl border border-[#E0E5E7] dark:border-[#222D34] bg-[#F0F2F5] dark:bg-[#202C33] px-3 py-2 text-xs focus:border-teal-500 focus:outline-none" />
-          <input required placeholder="Registered Phone (+94...)" value={registeredPhone} onChange={(e) => setRegisteredPhone(e.target.value)}
-            className="rounded-xl border border-[#E0E5E7] dark:border-[#222D34] bg-[#F0F2F5] dark:bg-[#202C33] px-3 py-2 text-xs focus:border-teal-500 focus:outline-none" />
-          <select value={branch} onChange={(e) => setBranch(e.target.value)}
-            className="rounded-xl border border-[#E0E5E7] dark:border-[#222D34] bg-[#F0F2F5] dark:bg-[#202C33] px-3 py-2 text-xs focus:border-teal-500 focus:outline-none">
-            <option value="Colombo">Colombo</option>
-          </select>
-          <button type="submit" className="rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-xs font-semibold px-4 py-2 transition shadow-xs">
-            Generate Assessment Link
+        <div className="relative flex items-center">
+          <div className="flex-grow border-t border-[#E0E5E7] dark:border-[#222D34]" />
+          <span className="mx-3 shrink-0 text-[10px] font-semibold uppercase tracking-wider text-[#667781] dark:text-[#8696A0]">
+            Or enter patient details
+          </span>
+          <div className="flex-grow border-t border-[#E0E5E7] dark:border-[#222D34]" />
+        </div>
+
+        <form onSubmit={handleGenerate} className="space-y-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+            <div className="space-y-1.5">
+              <label className="block text-[11px] font-semibold text-[#667781] dark:text-[#8696A0]">
+                Patient Name
+              </label>
+              <input
+                required
+                placeholder="e.g. Nimal Perera"
+                value={patientName}
+                onChange={(e) => setPatientName(e.target.value)}
+                className="w-full rounded-xl border border-[#E0E5E7] dark:border-[#222D34] bg-[#F0F2F5] dark:bg-[#202C33] px-3.5 py-2.5 text-xs transition focus:border-teal-500 focus:outline-none"
+              />
+            </div>
+            <div className="space-y-1.5">
+              <label className="block text-[11px] font-semibold text-[#667781] dark:text-[#8696A0]">
+                Registered Mobile Number (+94)
+              </label>
+              <input
+                required
+                placeholder="+94 77 123 4567"
+                value={registeredPhone}
+                onChange={(e) => setRegisteredPhone(e.target.value)}
+                className="w-full rounded-xl border border-[#E0E5E7] dark:border-[#222D34] bg-[#F0F2F5] dark:bg-[#202C33] px-3.5 py-2.5 text-xs font-mono transition focus:border-teal-500 focus:outline-none"
+              />
+            </div>
+          </div>
+          <button
+            type="submit"
+            disabled={creating || !patientName.trim() || !registeredPhone.trim()}
+            className="w-full rounded-xl bg-teal-600 hover:bg-teal-700 disabled:opacity-50 disabled:cursor-not-allowed text-white text-xs font-semibold px-4 py-2.5 transition shadow-xs flex items-center justify-center gap-2"
+          >
+            <Link2 className="h-3.5 w-3.5" />
+            {creating ? 'Generating Assessment Link...' : 'Generate Assessment Link'}
           </button>
         </form>
       </div>
@@ -460,15 +528,46 @@ export const PatientPortalManager: React.FC = () => {
               {successDialog.url}
             </div>
             <div className="flex flex-wrap justify-end gap-2">
-              <button type="button" onClick={() => { void navigator.clipboard.writeText(successDialog.url); notify('Copied', 'Link copied.', 'success'); }}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-[#E0E5E7] dark:border-[#222D34] px-3.5 py-2 text-xs font-semibold">
-                <Copy className="h-3.5 w-3.5" /> Copy Link
+              <button
+                type="button"
+                onClick={() => {
+                  void navigator.clipboard.writeText(successDialog.url);
+                  setCopiedLink(true);
+                  setTimeout(() => setCopiedLink(false), 2000);
+                  notify('Copied', 'Assessment link copied to clipboard.', 'success');
+                }}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-[#E0E5E7] dark:border-[#222D34] px-3.5 py-2 text-xs font-semibold transition hover:bg-slate-100 dark:hover:bg-[#202C33]"
+              >
+                {copiedLink ? <CheckCircle2 className="h-3.5 w-3.5 text-emerald-500" /> : <Copy className="h-3.5 w-3.5" />}
+                {copiedLink ? 'Copied!' : 'Copy Link'}
               </button>
-              <a href={`https://wa.me/?text=${encodeURIComponent(`Please complete your secure patient assessment: ${successDialog.url}`)}`}
-                target="_blank" rel="noopener noreferrer"
-                className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 text-white px-3.5 py-2 text-xs font-semibold">
-                <Send className="h-3.5 w-3.5" /> Send via WhatsApp
-              </a>
+              <button
+                type="button"
+                disabled={sendingWa}
+                onClick={() => {
+                  if (!successDialog.leadId) {
+                    notify('No CRM Lead Found', 'Select an existing CRM lead to send via CRM WhatsApp, or use Copy Link.', 'warning');
+                    return;
+                  }
+                  setSendingWa(true);
+                  try {
+                    const msg = `Hello ${successDialog.patientName}, please complete your secure patient assessment using this link: ${successDialog.url}`;
+                    sendMessage(successDialog.leadId, msg, 'coordinator');
+                    notify('Sent via CRM WhatsApp', `Assessment link sent to ${successDialog.patientName}.`, 'success');
+                    const targetLeadId = successDialog.leadId;
+                    setSuccessDialog(null);
+                    openLeadChat(targetLeadId);
+                    setActiveNavTab('chat');
+                    window.history.pushState({}, '', '/inbox');
+                    window.dispatchEvent(new PopStateEvent('popstate'));
+                  } finally {
+                    setSendingWa(false);
+                  }
+                }}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white px-3.5 py-2 text-xs font-semibold transition"
+              >
+                <Send className="h-3.5 w-3.5" /> {sendingWa ? 'Sending...' : 'Send via CRM WhatsApp'}
+              </button>
               <button type="button" onClick={() => setSuccessDialog(null)}
                 className="rounded-xl bg-teal-600 text-white px-4 py-2 text-xs font-semibold">
                 Done

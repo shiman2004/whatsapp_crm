@@ -17,6 +17,7 @@
 
 const STATEMENTS = [
   // --- departmental staff roles ----------------------------------------------
+  `ALTER TYPE "UserRole" ADD VALUE IF NOT EXISTS 'education_coordinator';`,
   `ALTER TYPE "UserRole" ADD VALUE IF NOT EXISTS 'sales_coordinator';`,
   `ALTER TYPE "UserRole" ADD VALUE IF NOT EXISTS 'exam_department_manager';`,
   `ALTER TYPE "UserRole" ADD VALUE IF NOT EXISTS 'exam_coordinator';`,

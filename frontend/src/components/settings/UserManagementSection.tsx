@@ -753,7 +753,18 @@ export const UserManagementSection: React.FC<UserManagementSectionProps> = ({
                   className="bg-[#F0F2F5] dark:bg-[#111B21] border border-[#E0E5E7] dark:border-[#222D34] rounded-xl px-2.5 py-1.5 text-xs text-[#111B21] dark:text-[#E9EDEF] focus:outline-none focus:ring-2 focus:ring-[#128C7E]/40 cursor-pointer"
                 >
                   <option value="ALL">All Roles</option>
-                  {[...new Map(usersList.map((user) => [user.role, user.roleLabel])).entries()].map(([role, label]) => (
+                  {[
+                    ...new Map([
+                      ['super_admin', 'Super Admin'],
+                      ['coordinator', 'Patient Coordinator'],
+                      ['education_coordinator', 'Education Coordinator'],
+                      ['sales_coordinator', 'Sales Coordinator'],
+                      ['clinical_nurse', 'Clinical Nurse'],
+                      ['clinical_doctor', 'Clinical Doctor'],
+                      ['leads_officer', 'Leads Officer'],
+                      ...usersList.map((user) => [user.role, user.roleLabel] as const),
+                    ]).entries(),
+                  ].map(([role, label]) => (
                     <option key={role} value={role}>{label}</option>
                   ))}
                 </select>

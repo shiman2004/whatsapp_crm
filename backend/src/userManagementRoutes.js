@@ -39,7 +39,7 @@ function queryOf(req) {
 }
 
 const ASSIGNABLE_ROLES = Object.freeze([
-  'super_admin', 'leads_officer', 'coordinator', 'sales_coordinator',
+  'super_admin', 'leads_officer', 'coordinator', 'education_coordinator', 'sales_coordinator',
   'exam_department_manager', 'exam_coordinator', 'exam_providing_officer',
   'marketing_officer', 'marketing_admin', 'clinical_nurse', 'clinical_doctor', 'report_analyst',
 ]);

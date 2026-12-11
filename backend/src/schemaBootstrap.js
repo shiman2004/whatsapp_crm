@@ -1087,17 +1087,19 @@ export async function ensureSchema(prisma) {
   try {
     const fsMod = await import('node:fs');
     const pathMod = await import('node:path');
-    const rbacSqlPath = pathMod.resolve(process.cwd(), 'backend/prisma/migrations/20261102_enterprise_rbac_models.sql');
-    const altRbacSqlPath = pathMod.resolve(process.cwd(), 'prisma/migrations/20261102_enterprise_rbac_models.sql');
-    const targetPath = fsMod.existsSync(rbacSqlPath) ? rbacSqlPath : (fsMod.existsSync(altRbacSqlPath) ? altRbacSqlPath : null);
-    if (targetPath) {
-      const sqlContent = fsMod.readFileSync(targetPath, 'utf8');
-      const noComments = sqlContent.replace(/--.*$/gm, '');
-      const rbacStatements = noComments
-        .split(';')
-        .map(s => s.trim())
-        .filter(s => s.length > 0);
-      await runAll(prisma, rbacStatements, failures);
+    for (const file of ['20261102_enterprise_rbac_models.sql', '20261211_patient_assessment_portal.sql']) {
+      const rbacSqlPath = pathMod.resolve(process.cwd(), `backend/prisma/migrations/${file}`);
+      const altRbacSqlPath = pathMod.resolve(process.cwd(), `prisma/migrations/${file}`);
+      const targetPath = fsMod.existsSync(rbacSqlPath) ? rbacSqlPath : (fsMod.existsSync(altRbacSqlPath) ? altRbacSqlPath : null);
+      if (targetPath) {
+        const sqlContent = fsMod.readFileSync(targetPath, 'utf8');
+        const noComments = sqlContent.replace(/--.*$/gm, '');
+        const rbacStatements = noComments
+          .split(';')
+          .map(s => s.trim())
+          .filter(s => s.length > 0);
+        await runAll(prisma, rbacStatements, failures);
+      }
     }
   } catch (err) {
     console.warn('⚠️ [Schema Bootstrap] Error loading enterprise RBAC migration:', err.message);

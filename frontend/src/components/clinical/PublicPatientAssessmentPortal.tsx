@@ -238,7 +238,11 @@ export const PublicPatientAssessmentPortal: React.FC<{ token: string }> = ({ tok
   };
 
   return (
-    <div className="min-h-screen bg-[#F8FAFC] text-slate-900 flex flex-col items-center justify-center px-4 py-8 sm:px-6 overflow-x-hidden">
+    <div
+      className={`min-h-screen bg-[#F8FAFC] text-slate-900 flex flex-col items-center px-4 sm:px-6 overflow-x-hidden ${
+        stage === 'form' ? 'justify-start py-6 sm:py-10' : 'justify-center py-8'
+      }`}
+    >
       <div className="w-full max-w-2xl">
         {/* Main Clinical Card */}
         <div className="rounded-2xl border border-slate-200 bg-white shadow-sm overflow-hidden">

@@ -752,6 +752,122 @@ export async function handlePatientAssessmentRoutes(req, res, pathname, authUser
       return true;
     }
 
+    if (/^\/api\/clinical\/patient-invitations\/[a-zA-Z0-9-]+\/send-whatsapp$/.test(pathname) && req.method === 'POST') {
+      const id = pathname.split('/')[4];
+      const body = await readJsonBody(req, 8192);
+      const invitationUrl = String(body.url || '').trim();
+
+      const invitation = await prisma.patientAssessmentInvitation.findUnique({ where: { id } });
+      if (!invitation) {
+        sendJson(res, 404, { success: false, error: 'Invitation not found.' });
+        return true;
+      }
+      if (invitation.revokedAt || invitation.status === 'REVOKED' || invitation.status === 'SUBMITTED') {
+        sendJson(res, 409, { success: false, error: 'Cannot send an invitation that is revoked or already submitted.' });
+        return true;
+      }
+      if (!invitationUrl) {
+        sendJson(res, 400, { success: false, error: 'Invitation URL is required.' });
+        return true;
+      }
+
+      const accessToken = process.env.WHATSAPP_ACCESS_TOKEN || process.env.META_ACCESS_TOKEN;
+      const phoneId = process.env.RWC_PHONE_NUMBER_ID || process.env.WHATSAPP_PHONE_NUMBER_ID || process.env.META_PHONE_NUMBER_ID;
+      if (!accessToken || !phoneId) {
+        sendJson(res, 503, { success: false, error: 'WhatsApp Cloud API is not configured on this server.' });
+        return true;
+      }
+
+      const toDigits = normalizePhone(invitation.registeredPhone);
+      const messageText = `Hello ${invitation.patientName}, please complete your secure Royal Wellness patient assessment using this link: ${invitationUrl}`;
+
+      const metaRes = await fetch(`https://graph.facebook.com/v20.0/${phoneId}/messages`, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${accessToken}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          messaging_product: 'whatsapp',
+          to: toDigits,
+          type: 'text',
+          text: { body: messageText },
+        }),
+      });
+      const metaData = await metaRes.json().catch(() => ({}));
+      if (!metaRes.ok) {
+        await logAudit(prisma, {
+          actorId: authUser.id,
+          invitationId: id,
+          action: 'staff.invitation.whatsapp_send',
+          outcome: 'FAILED',
+          metadata: { status: metaRes.status, error: metaData?.error?.message || 'Meta API error' },
+        });
+        sendJson(res, 502, {
+          success: false,
+          error: metaData?.error?.message || `WhatsApp API error (${metaRes.status}).`,
+        });
+        return true;
+      }
+
+      const waMessageId = metaData?.messages?.[0]?.id || null;
+      if (invitation.status === 'CREATED') {
+        await prisma.patientAssessmentInvitation.update({
+          where: { id },
+          data: { status: 'SENT' },
+        });
+      }
+
+      const customer = invitation.customerId
+        ? await prisma.customer.findUnique({ where: { id: invitation.customerId } })
+        : await prisma.customer.findFirst({
+            where: {
+              OR: [
+                { whatsappNumber: { contains: toDigits.slice(-9) } },
+                { phoneNumber: { contains: toDigits.slice(-9) } },
+              ],
+            },
+          });
+
+      const lead = customer
+        ? await prisma.lead.findFirst({
+            where: { customerId: customer.id },
+            orderBy: { updatedAt: 'desc' },
+          })
+        : null;
+
+      if (lead) {
+        await prisma.message.create({
+          data: {
+            id: crypto.randomUUID(),
+            leadId: lead.id,
+            customerId: customer.id,
+            direction: 'outbound',
+            senderType: 'coordinator',
+            senderId: authUser.id,
+            senderName: authUser.fullName || 'Coordinator',
+            content: messageText,
+            waMessageId,
+            status: 'sent',
+            sentAt: new Date(),
+          },
+        });
+      }
+
+      await logAudit(prisma, {
+        actorId: authUser.id,
+        invitationId: id,
+        action: 'staff.invitation.whatsapp_send',
+        outcome: 'SUCCESS',
+      });
+
+      sendJson(res, 200, {
+        success: true,
+        data: { waMessageId, leadId: lead?.id || null },
+      });
+      return true;
+    }
+
     if (pathname === '/api/clinical/patient-submissions' && req.method === 'GET') {
       const submissions = await prisma.patientAssessmentSubmission.findMany({
         orderBy: { submittedAt: 'desc' },

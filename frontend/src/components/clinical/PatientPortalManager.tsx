@@ -71,7 +71,7 @@ export const PatientPortalManager: React.FC = () => {
   const [creating, setCreating] = useState(false);
   const [sendingWa, setSendingWa] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
-  const [successDialog, setSuccessDialog] = useState<{ url: string; expiresAt: string; patientName: string; registeredPhone?: string; leadId?: string | null } | null>(null);
+  const [successDialog, setSuccessDialog] = useState<{ id?: string; url: string; expiresAt: string; patientName: string; registeredPhone?: string; leadId?: string | null } | null>(null);
 
   // Invitations table filters & confirmation
   const [invSearch, setInvSearch] = useState('');
@@ -169,6 +169,7 @@ export const PatientPortalManager: React.FC = () => {
           ? { id: selectedLeadId }
           : (leads || []).find((l: any) => String(l.customer?.whatsappNumber || l.phone || '').replace(/\D/g, '').replace(/^94/, '').replace(/^0/, '') === phoneDigits);
         setSuccessDialog({
+          id: data.data.id,
           url,
           expiresAt: data.data.expiresAt,
           patientName: data.data.patientName,
@@ -612,13 +613,37 @@ export const PatientPortalManager: React.FC = () => {
               <button
                 type="button"
                 disabled={sendingWa}
-                onClick={() => {
-                  if (!successDialog.leadId) {
-                    notify('No CRM Lead Found', 'Select an existing CRM lead to send via CRM WhatsApp, or use Copy Link.', 'warning');
-                    return;
-                  }
+                onClick={async () => {
+                  if (sendingWa) return;
                   setSendingWa(true);
                   try {
+                    if (successDialog.id) {
+                      const res = await fetch(`${API_BASE_URL}/api/clinical/patient-invitations/${successDialog.id}/send-whatsapp`, {
+                        method: 'POST',
+                        headers: authHeaders(),
+                        body: JSON.stringify({ url: successDialog.url }),
+                      });
+                      const data = await res.json();
+                      if (!res.ok || !data.success) {
+                        notify('WhatsApp Send Failed', data.error || 'Unable to send WhatsApp message.', 'warning');
+                        return;
+                      }
+                      notify('Sent via CRM WhatsApp', `Assessment link sent to ${successDialog.patientName}.`, 'success');
+                      const targetLeadId = data.data?.leadId || successDialog.leadId;
+                      setSuccessDialog(null);
+                      void loadData();
+                      if (targetLeadId) {
+                        openLeadChat(targetLeadId);
+                        setActiveNavTab('chat');
+                        window.history.pushState({}, '', '/inbox');
+                        window.dispatchEvent(new PopStateEvent('popstate'));
+                      }
+                      return;
+                    }
+                    if (!successDialog.leadId) {
+                      notify('No CRM Lead Found', 'Select an existing CRM lead to send via CRM WhatsApp, or use Copy Link.', 'warning');
+                      return;
+                    }
                     const msg = `Hello ${successDialog.patientName}, please complete your secure patient assessment using this link: ${successDialog.url}`;
                     sendMessage(successDialog.leadId, msg, 'coordinator');
                     notify('Sent via CRM WhatsApp', `Assessment link sent to ${successDialog.patientName}.`, 'success');
@@ -628,6 +653,8 @@ export const PatientPortalManager: React.FC = () => {
                     setActiveNavTab('chat');
                     window.history.pushState({}, '', '/inbox');
                     window.dispatchEvent(new PopStateEvent('popstate'));
+                  } catch {
+                    notify('WhatsApp Send Failed', 'Network error while sending WhatsApp message.', 'warning');
                   } finally {
                     setSendingWa(false);
                   }

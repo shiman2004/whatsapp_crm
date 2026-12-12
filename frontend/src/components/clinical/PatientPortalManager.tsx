@@ -202,7 +202,7 @@ export const PatientPortalManager: React.FC = () => {
       const data = await res.json();
       if (res.ok && data.success) {
         const url = `${window.location.origin}/patient-assessment/${data.data.rawToken}`;
-        setSuccessDialog({ url, expiresAt: data.data.expiresAt, patientName: confirmAction.name });
+        setSuccessDialog({ id: confirmAction.id, url, expiresAt: data.data.expiresAt, patientName: confirmAction.name });
       }
     }
     setConfirmAction(null);

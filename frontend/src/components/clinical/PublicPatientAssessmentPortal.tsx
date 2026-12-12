@@ -239,7 +239,7 @@ export const PublicPatientAssessmentPortal: React.FC<{ token: string }> = ({ tok
 
   return (
     <div
-      className={`min-h-screen bg-[#F8FAFC] text-slate-900 flex flex-col items-center px-4 sm:px-6 overflow-x-hidden ${
+      className={`fixed inset-0 z-40 overflow-y-auto bg-[#F8FAFC] text-slate-900 flex flex-col items-center px-4 sm:px-6 overflow-x-hidden ${
         stage === 'form' ? 'justify-start py-6 sm:py-10' : 'justify-center py-8'
       }`}
     >

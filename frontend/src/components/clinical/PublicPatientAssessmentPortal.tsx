@@ -49,7 +49,6 @@ export const PublicPatientAssessmentPortal: React.FC<{ token: string }> = ({ tok
     age: '',
     sex: '',
     address: '',
-    branch: 'Colombo',
     requestedServices: [] as string[],
     concerns: '',
     existingConditions: '',
@@ -101,7 +100,6 @@ export const PublicPatientAssessmentPortal: React.FC<{ token: string }> = ({ tok
         ...prev,
         patientName: data.data.patientName || prev.patientName,
         registeredPhone: data.data.registeredPhone || prev.registeredPhone,
-        branch: data.data.branch || prev.branch,
       }));
       setServices(data.data.services || []);
       setFiles(data.data.files || []);
@@ -203,7 +201,6 @@ export const PublicPatientAssessmentPortal: React.FC<{ token: string }> = ({ tok
           age: form.age ? Number(form.age) : null,
           sex: form.sex,
           address: form.address,
-          branch: form.branch,
           requestedServices: form.requestedServices,
           concerns: form.concerns,
           medicalHistory: {

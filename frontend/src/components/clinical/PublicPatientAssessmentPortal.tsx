@@ -476,16 +476,6 @@ export const PublicPatientAssessmentPortal: React.FC<{ token: string }> = ({ tok
                           <option value="Other">Other</option>
                         </select>
                       </div>
-                      <div>
-                        <label className={labelClass}>Preferred Branch</label>
-                        <select
-                          value={form.branch}
-                          onChange={(e) => setForm({ ...form, branch: e.target.value })}
-                          className={inputClass}
-                        >
-                          <option value="Colombo">Colombo</option>
-                        </select>
-                      </div>
                       <div className="sm:col-span-2">
                         <label className={labelClass}>Address</label>
                         <input

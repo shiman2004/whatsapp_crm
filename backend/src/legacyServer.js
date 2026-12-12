@@ -1244,7 +1244,7 @@ const server = http.createServer(async (req, res) => {
     res.setHeader('Access-Control-Allow-Origin', '*');
   }
   res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, PATCH, DELETE, OPTIONS');
-  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-Hub-Signature-256, x-coordinator-id, x-user-id');
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-Hub-Signature-256, x-coordinator-id, x-user-id, x-csrf-token');
   res.setHeader('Access-Control-Max-Age', '86400');
 
   const requestLimit = getBodyLimit(new URL(req.url || '/', 'http://localhost').pathname || '/');

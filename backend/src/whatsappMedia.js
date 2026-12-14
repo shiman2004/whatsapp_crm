@@ -285,8 +285,20 @@ async function markMediaReady(prisma, mediaRecordId, { sizeBytes, checksumSha256
   return record;
 }
 
-async function markMediaFailed(prisma, mediaRecordId, message, attempts) {
+async function markMediaFailed(prisma, mediaRecordId, message, attempts, { permanent = false } = {}) {
   const delay = retryDelayMs(attempts);
+  if (permanent) {
+    await prisma.$executeRawUnsafe(`
+      UPDATE public.whatsapp_media
+      SET status = 'failed',
+          last_error = $2,
+          next_retry_at = NULL,
+          locked_at = NULL,
+          updated_at = NOW()
+      WHERE id = $1;
+    `, String(mediaRecordId), String(message || 'Media processing failed (permanent)').slice(0, 500));
+    return;
+  }
   await prisma.$executeRawUnsafe(`
     UPDATE public.whatsapp_media
     SET status = 'failed',
@@ -398,10 +410,24 @@ export async function processMediaRecord(prisma, mediaRecord, {
       'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36'
     };
 
-    const metaRes = await fetchImpl(`https://graph.facebook.com/v20.0/${encodeURIComponent(claimed.media_id)}`, {
+    const graphVersion = String(process.env.META_GRAPH_API_VERSION || 'v20.0').trim();
+    const metaRes = await fetchImpl(`https://graph.facebook.com/${graphVersion}/${encodeURIComponent(claimed.media_id)}`, {
       headers: downloadHeaders
     });
-    if (!metaRes.ok) throw new Error(`Meta media metadata request failed (${metaRes.status})`);
+    if (!metaRes.ok) {
+      const errBody = await metaRes.json().catch(() => ({}));
+      const metaErr = errBody?.error || {};
+      const detail = [
+        metaErr.code ? `code=${metaErr.code}` : null,
+        metaErr.error_subcode ? `subcode=${metaErr.error_subcode}` : null,
+        metaErr.fbtrace_id ? `fbtrace_id=${metaErr.fbtrace_id}` : null,
+        metaErr.message ? `msg=${metaErr.message}` : null
+      ].filter(Boolean).join(', ');
+      const err = new Error(`Meta media metadata request failed (${metaRes.status})${detail ? `: ${detail}` : ''}`);
+      err.status = metaRes.status;
+      err.permanent = metaRes.status >= 400 && metaRes.status < 500 && metaRes.status !== 429;
+      throw err;
+    }
     const meta = await metaRes.json().catch(() => ({}));
     if (!meta?.url) throw new Error('Meta media metadata did not include a download URL');
 
@@ -494,7 +520,7 @@ export async function processMediaRecord(prisma, mediaRecord, {
     });
   } catch (error) {
     console.error(`❌ [Inbound media] Failed to process media ${claimed.id} (Media ID: ${claimed.media_id}):`, error.message);
-    await markMediaFailed(prisma, claimed.id, error.message, claimed.attempts).catch(() => null);
+    await markMediaFailed(prisma, claimed.id, error.message, claimed.attempts, { permanent: error.permanent === true }).catch(() => null);
     return null;
   }
 }

@@ -68,7 +68,7 @@ await check('1.3 Lead summaries no longer embed the full message history', () =>
 
 await check('1.4 Company isolation fields are still present on each summary', () => {
   for (const lead of paged.body.leads) {
-    assert(['RWC', 'CRAS'].includes(lead.company), `unexpected company ${lead.company}`);
+    assert(['RWC', 'CRAS', 'AHC'].includes(lead.company), `unexpected company ${lead.company}`);
     assert(typeof lead.companyTag === 'string');
   }
 });

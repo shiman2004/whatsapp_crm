@@ -104,8 +104,7 @@ function isSuperAdmin(authUser) {
 
 function companyScope(authUser) {
   if (!authUser || isSuperAdmin(authUser)) return null;
-  const code = String(authUser.company || 'RWC').toUpperCase();
-  return code === 'ALL' ? null : code;
+  return String(authUser.company || 'RWC').toUpperCase();
 }
 
 function canManageAppointments(authUser) {
@@ -120,6 +119,28 @@ function appendCompanyFilter(sql, params, scope, alias = 'b') {
   if (!scope) return sql;
   params.push(scope);
   return `${sql} AND ${alias}.company = $${params.length}`;
+}
+
+async function assertBranchInScope(db, branchId, scope) {
+  const branches = await db.$queryRawUnsafe(`SELECT id, company FROM public.branches WHERE id = $1;`, branchId);
+  if (!branches?.length) {
+    return { ok: false, status: 404, error: 'Branch not found' };
+  }
+  if (scope && branches[0].company !== scope) {
+    return { ok: false, status: 403, error: 'Branch is outside your company scope' };
+  }
+  return { ok: true, branch: branches[0] };
+}
+
+async function assertRecordBranchInScope(db, sql, id, scope, notFoundError = 'Record not found') {
+  const rows = await db.$queryRawUnsafe(sql, id);
+  if (!rows?.length) {
+    return { ok: false, status: 404, error: notFoundError };
+  }
+  if (scope && rows[0].company && rows[0].company !== scope) {
+    return { ok: false, status: 403, error: 'Record is outside your company scope' };
+  }
+  return { ok: true, row: rows[0] };
 }
 
 function timeToMinutes(value) {
@@ -728,6 +749,15 @@ export async function handleAppointmentRoutes(req, res, pathname, authUser) {
 
       if (dbOk) {
         try {
+          const roomCheck = await assertRecordBranchInScope(
+            prisma,
+            `SELECT r.id, b.company FROM public.rooms r JOIN public.branches b ON r.branch_id = b.id WHERE r.id = $1;`,
+            roomId,
+            scope,
+            'Room not found'
+          );
+          if (!roomCheck.ok) return sendJson(res, roomCheck.status, { success: false, error: roomCheck.error });
+
           await prisma.$executeRawUnsafe(`
             UPDATE public.rooms
             SET name = COALESCE($1, name),
@@ -779,6 +809,15 @@ export async function handleAppointmentRoutes(req, res, pathname, authUser) {
     const now = new Date();
     if (dbOk) {
       try {
+        const roomCheck = await assertRecordBranchInScope(
+          prisma,
+          `SELECT r.id, b.company FROM public.rooms r JOIN public.branches b ON r.branch_id = b.id WHERE r.id = $1;`,
+          roomId,
+          scope,
+          'Room not found'
+        );
+        if (!roomCheck.ok) return sendJson(res, roomCheck.status, { success: false, error: roomCheck.error });
+
         const futureAppointments = await prisma.$queryRawUnsafe(`
           SELECT a.id, a.start_time AS "startTime", a.end_time AS "endTime", a.status,
                  c."displayName" AS "patientName"
@@ -909,7 +948,7 @@ export async function handleAppointmentRoutes(req, res, pathname, authUser) {
   // 7. GET /api/appointments (filters: branch, date/range, doctor, status, lead, search)
   // ---------------------------------------------------------------------------
   if (req.method === 'GET' && pathname === '/api/appointments') {
-    const { branchId, date: dateStr, startDate: startDateStr, endDate: endDateStr, patientId, leadId, doctorId, status, q } = query;
+    const { branchId, date: dateStr, startDate: startDateStr, endDate: endDateStr, patientId, leadId, doctorId, status, appointmentType, q } = query;
     const dayRange = dateStr ? dateRangeForDay(dateStr) : null;
     const rangeStart = dayRange?.start || (startDateStr ? new Date(`${startDateStr}T00:00:00+05:30`) : null);
     const rangeEnd = dayRange?.end || (endDateStr ? new Date(`${endDateStr}T23:59:59.999+05:30`) : null);
@@ -939,6 +978,10 @@ export async function handleAppointmentRoutes(req, res, pathname, authUser) {
           params.push(status);
           sql += ` AND a.status = $${params.length}`;
         }
+        if (appointmentType) {
+          params.push(appointmentType);
+          sql += ` AND a.appointment_type = $${params.length}`;
+        }
         if (rangeStart && rangeEnd) {
           params.push(rangeStart);
           sql += ` AND a.end_time >= $${params.length}`;
@@ -966,6 +1009,7 @@ export async function handleAppointmentRoutes(req, res, pathname, authUser) {
     if (leadId) results = results.filter(a => a.leadId === leadId);
     if (doctorId) results = results.filter(a => a.doctorId === doctorId);
     if (status) results = results.filter(a => a.status === status);
+    if (appointmentType) results = results.filter(a => a.appointmentType === appointmentType);
     if (rangeStart && rangeEnd) {
       results = results.filter(a => {
         const s = new Date(a.startTime);
@@ -1276,6 +1320,8 @@ export async function handleAppointmentRoutes(req, res, pathname, authUser) {
           );
           if (!rows?.length) return sendJson(res, 404, { success: false, error: 'Schedule not found' });
           const current = rows[0];
+          const branchCheck = await assertBranchInScope(prisma, current.branchId, scope);
+          if (!branchCheck.ok) return sendJson(res, branchCheck.status, { success: false, error: branchCheck.error });
           const next = {
             startTime: payload.startTime ?? current.startTime,
             endTime: payload.endTime ?? current.endTime,
@@ -1326,6 +1372,14 @@ export async function handleAppointmentRoutes(req, res, pathname, authUser) {
     if (!canManageAppointments(authUser)) return denyWrite(res);
     const scheduleId = pathname.split('/')[3];
     if (dbOk) {
+      const schedCheck = await assertRecordBranchInScope(
+        prisma,
+        `SELECT s.id, b.company FROM public.doctor_weekly_schedules s JOIN public.branches b ON s.branch_id = b.id WHERE s.id = $1;`,
+        scheduleId,
+        scope,
+        'Schedule not found'
+      );
+      if (!schedCheck.ok) return sendJson(res, schedCheck.status, { success: false, error: schedCheck.error });
       await prisma.$executeRawUnsafe(`DELETE FROM public.doctor_weekly_schedules WHERE id = $1;`, scheduleId).catch(() => null);
       return sendJson(res, 200, { success: true });
     }
@@ -1447,6 +1501,14 @@ export async function handleAppointmentRoutes(req, res, pathname, authUser) {
     if (!canManageAppointments(authUser)) return denyWrite(res);
     const exceptionId = pathname.split('/')[3];
     if (dbOk) {
+      const excCheck = await assertRecordBranchInScope(
+        prisma,
+        `SELECT e.id, b.company FROM public.doctor_schedule_exceptions e JOIN public.branches b ON e.branch_id = b.id WHERE e.id = $1;`,
+        exceptionId,
+        scope,
+        'Schedule exception not found'
+      );
+      if (!excCheck.ok) return sendJson(res, excCheck.status, { success: false, error: excCheck.error });
       await prisma.$executeRawUnsafe(`DELETE FROM public.doctor_schedule_exceptions WHERE id = $1;`, exceptionId).catch(() => null);
       return sendJson(res, 200, { success: true });
     }
@@ -1486,11 +1548,23 @@ export async function handleAppointmentRoutes(req, res, pathname, authUser) {
 
       if (dbOk) {
         try {
+          const branchCheck = await assertBranchInScope(prisma, branchId, scope);
+          if (!branchCheck.ok) {
+            return sendJson(res, branchCheck.status, { success: false, error: branchCheck.error });
+          }
+
+          if (leadId) {
+            const leadRows = await prisma.$queryRawUnsafe(`SELECT id, company FROM public.leads WHERE id = $1;`, leadId);
+            if (!leadRows?.length) return sendJson(res, 404, { success: false, error: 'Lead not found' });
+            if (scope && leadRows[0].company && leadRows[0].company !== scope) {
+              return sendJson(res, 403, { success: false, error: 'Lead is outside your company scope' });
+            }
+          }
+
           if (finalIdempotencyKey) {
-            const existing = await prisma.$queryRawUnsafe(
-              `${enrichedAppointmentSelect()} WHERE a.idempotency_key = $1 LIMIT 1;`,
-              finalIdempotencyKey
-            );
+            const idempParams = [finalIdempotencyKey];
+            const idempSql = appendCompanyFilter(`${enrichedAppointmentSelect()} WHERE a.idempotency_key = $1`, idempParams, scope, 'b') + ' LIMIT 1;';
+            const existing = await prisma.$queryRawUnsafe(idempSql, ...idempParams);
             if (existing?.length) {
               return sendJson(res, 200, { success: true, idempotent: true, appointment: existing[0] });
             }
@@ -1655,6 +1729,12 @@ export async function handleAppointmentRoutes(req, res, pathname, authUser) {
           );
           if (!rows?.length) return sendJson(res, 404, { success: false, error: 'Appointment not found' });
           const current = rows[0];
+          const currentBranchCheck = await assertBranchInScope(prisma, current.branch_id, scope);
+          if (!currentBranchCheck.ok) return sendJson(res, currentBranchCheck.status, { success: false, error: currentBranchCheck.error });
+          if (payload.branchId && payload.branchId !== current.branch_id) {
+            const targetBranchCheck = await assertBranchInScope(prisma, payload.branchId, scope);
+            if (!targetBranchCheck.ok) return sendJson(res, targetBranchCheck.status, { success: false, error: targetBranchCheck.error });
+          }
 
           const nextStart = payload.startTime ? new Date(payload.startTime) : new Date(current.start_time);
           const nextEnd = payload.endTime ? new Date(payload.endTime) : new Date(current.end_time);
@@ -1774,10 +1854,17 @@ export async function handleAppointmentRoutes(req, res, pathname, authUser) {
           if (!appts || appts.length === 0) return sendJson(res, 404, { success: false, error: 'Appointment not found' });
 
           const appt = appts[0];
+          const currentBranchCheck = await assertBranchInScope(prisma, appt.branch_id, scope);
+          if (!currentBranchCheck.ok) return sendJson(res, currentBranchCheck.status, { success: false, error: currentBranchCheck.error });
+
           const targetRoomId = newRoomId !== undefined ? (newRoomId || null) : appt.room_id;
           const targetDoctorId = newDoctorId || appt.doctor_id;
           const targetBranchId = newBranchId || appt.branch_id;
           const targetTreatmentId = newTreatmentId || appt.treatment_id;
+          if (targetBranchId !== appt.branch_id) {
+            const targetBranchCheck = await assertBranchInScope(prisma, targetBranchId, scope);
+            if (!targetBranchCheck.ok) return sendJson(res, targetBranchCheck.status, { success: false, error: targetBranchCheck.error });
+          }
 
           await prisma.$transaction(async (tx) => {
             await assertSlotAvailable(tx, {
@@ -1876,6 +1963,9 @@ export async function handleAppointmentRoutes(req, res, pathname, authUser) {
         if (!appts || appts.length === 0) return sendJson(res, 404, { success: false, error: 'Appointment not found' });
 
         const appt = appts[0];
+        const branchCheck = await assertBranchInScope(prisma, appt.branch_id, scope);
+        if (!branchCheck.ok) return sendJson(res, branchCheck.status, { success: false, error: branchCheck.error });
+
         const prevStatus = appt.status;
         if (prevStatus === 'cancelled') {
           return sendJson(res, 200, { success: true, message: 'Appointment is already cancelled' });
@@ -1941,8 +2031,10 @@ export async function handleAppointmentRoutes(req, res, pathname, authUser) {
       }
 
       if (dbOk) {
-        const appts = await prisma.$queryRawUnsafe(`SELECT status FROM public.appointments WHERE id = $1;`, apptId);
+        const appts = await prisma.$queryRawUnsafe(`SELECT status, branch_id FROM public.appointments WHERE id = $1;`, apptId);
         if (!appts || appts.length === 0) return sendJson(res, 404, { success: false, error: 'Appointment not found' });
+        const branchCheck = await assertBranchInScope(prisma, appts[0].branch_id, scope);
+        if (!branchCheck.ok) return sendJson(res, branchCheck.status, { success: false, error: branchCheck.error });
 
         const prevStatus = appts[0].status;
 
@@ -2039,22 +2131,35 @@ export async function handleAppointmentRoutes(req, res, pathname, authUser) {
 
     if (dbOk) {
       try {
+        const params = [`%${q}%`];
+        let leadJoinCondition = 'l."customerId" = c.id';
+        let scopeCondition = '';
+        if (scope) {
+          params.push(scope);
+          leadJoinCondition += ` AND l.company = $${params.length}`;
+          scopeCondition = ` AND (l.id IS NOT NULL OR EXISTS (
+            SELECT 1 FROM public.appointments a
+            JOIN public.branches b ON a.branch_id = b.id
+            WHERE a.patient_id = c.id AND b.company = $${params.length}
+          ))`;
+        }
         const rows = await prisma.$queryRawUnsafe(`
           SELECT * FROM (
             SELECT DISTINCT ON (c.id)
               c.id AS "patientId", c.id, c."displayName", c."whatsappNumber", c."phoneNumber", c."avatarUrl",
               l.id AS "leadId", l."serialNumber", l.stage, l.source, l.company
             FROM public.customers c
-            LEFT JOIN public.leads l ON l."customerId" = c.id
-            WHERE c."displayName" ILIKE $1
+            LEFT JOIN public.leads l ON ${leadJoinCondition}
+            WHERE (c."displayName" ILIKE $1
                OR c."whatsappNumber" ILIKE $1
                OR c."phoneNumber" ILIKE $1
-               OR l."serialNumber" ILIKE $1
+               OR l."serialNumber" ILIKE $1)
+              ${scopeCondition}
             ORDER BY c.id, l."createdAt" DESC NULLS LAST
           ) matches
           ORDER BY "displayName" ASC
           LIMIT 12;
-        `, `%${q}%`);
+        `, ...params);
         return sendJson(res, 200, rows);
       } catch (e) {
         console.warn('DB patient search fallback:', e.message);
@@ -2127,6 +2232,23 @@ export async function handleAppointmentRoutes(req, res, pathname, authUser) {
     const branchId = query.branchId;
     if (dbOk) {
       try {
+        if (branchId && scope) {
+          const branchCheck = await assertBranchInScope(prisma, branchId, scope);
+          if (!branchCheck.ok) return sendJson(res, branchCheck.status, { success: false, error: branchCheck.error });
+        }
+        const params = [];
+        let whereClause = 'WHERE 1=1';
+        if (branchId) {
+          params.push(branchId);
+          whereClause += ` AND ab.branch_id = $${params.length}`;
+        } else if (!scope) {
+          params.push('branch-colombo');
+          whereClause += ` AND ab.branch_id = $${params.length}`;
+        }
+        if (scope) {
+          params.push(scope);
+          whereClause += ` AND b.company = $${params.length}`;
+        }
         const blocks = await prisma.$queryRawUnsafe(`
           SELECT
             ab.id, ab.branch_id AS "branchId", ab.room_id AS "roomId",
@@ -2134,11 +2256,12 @@ export async function handleAppointmentRoutes(req, res, pathname, authUser) {
             ab.end_time AS "endTime", ab.reason, ab.created_at AS "createdAt",
             r.name AS "roomName", u."fullName" AS "doctorName"
           FROM public.availability_blocks ab
+          LEFT JOIN public.branches b ON ab.branch_id = b.id
           LEFT JOIN public.rooms r ON ab.room_id = r.id
           LEFT JOIN public.doctors u ON ab.doctor_id = u.id
-          WHERE ab.branch_id = $1
+          ${whereClause}
           ORDER BY ab.start_time ASC;
-        `, branchId || 'branch-colombo');
+        `, ...params);
         return sendJson(res, 200, blocks);
       } catch (e) {
         console.warn('DB query availability blocks fallback:', e.message);
@@ -2159,6 +2282,9 @@ export async function handleAppointmentRoutes(req, res, pathname, authUser) {
 
       const blockId = `block-${crypto.randomUUID()}`;
       if (dbOk) {
+        const branchCheck = await assertBranchInScope(prisma, branchId, scope);
+        if (!branchCheck.ok) return sendJson(res, branchCheck.status, { success: false, error: branchCheck.error });
+
         await prisma.$executeRawUnsafe(`
           INSERT INTO public.availability_blocks (id, branch_id, room_id, doctor_id, start_time, end_time, reason, created_by_id)
           VALUES ($1, $2, $3, $4, $5, $6, $7, $8);
@@ -2179,6 +2305,14 @@ export async function handleAppointmentRoutes(req, res, pathname, authUser) {
     if (!canManageAppointments(authUser)) return denyWrite(res);
     const blockId = pathname.split('/')[3];
     if (dbOk) {
+      const blockCheck = await assertRecordBranchInScope(
+        prisma,
+        `SELECT ab.id, b.company FROM public.availability_blocks ab JOIN public.branches b ON ab.branch_id = b.id WHERE ab.id = $1;`,
+        blockId,
+        scope,
+        'Availability block not found'
+      );
+      if (!blockCheck.ok) return sendJson(res, blockCheck.status, { success: false, error: blockCheck.error });
       await prisma.$executeRawUnsafe(`DELETE FROM public.availability_blocks WHERE id = $1;`, blockId).catch(() => null);
       return sendJson(res, 200, { success: true });
     }

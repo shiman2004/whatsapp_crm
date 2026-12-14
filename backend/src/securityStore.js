@@ -420,6 +420,22 @@ export async function listAccessRequests(prisma, { status, page = 1, pageSize = 
 
 export async function createAccessRequest(prisma, payload) {
   const { requesterId, targetCompany, targetDepartmentId, requestedRoleKey, requestedPermissionKey, requestType, reason, durationHours } = payload;
+  if (requestType === 'cross_company_access') {
+    if (!['RWC', 'CRAS', 'AHC'].includes(String(targetCompany || '').toUpperCase())) {
+      throw new PermissionError(400, 'INVALID_COMPANY', 'Cross-company access request must specify a valid company (RWC, CRAS, or AHC).');
+    }
+  }
+  if (requestType === 'role_assignment') {
+    if (!requestedRoleKey || requestedRoleKey === 'super_admin' || !ROLES.includes(requestedRoleKey)) {
+      throw new PermissionError(400, 'INVALID_ROLE', 'Requested role is invalid or cannot be provisioned via access request.');
+    }
+  }
+  if (requestType === 'permission_override') {
+    const cap = getCapability(requestedPermissionKey);
+    if (!requestedPermissionKey || !cap || cap.immutable) {
+      throw new PermissionError(400, 'INVALID_CAPABILITY', 'Requested capability is invalid or immutable.');
+    }
+  }
   return prisma.accessRequest.create({
     data: {
       requesterId,
@@ -450,12 +466,19 @@ export async function reviewAccessRequest(prisma, id, decision, actorId, reviewN
   // If approved, provision the membership or override automatically
   if (decision === 'approve') {
     if (request.requestType === 'cross_company_access' && request.targetCompany) {
+      const normalizedCompany = String(request.targetCompany).toUpperCase();
+      if (!['RWC', 'CRAS', 'AHC'].includes(normalizedCompany)) {
+        throw new PermissionError(400, 'INVALID_COMPANY', 'Invalid target company in access request.');
+      }
       await prisma.companyMembership.upsert({
-        where: { userId_company: { userId: request.requesterId, company: request.targetCompany } },
-        create: { userId: request.requesterId, company: request.targetCompany, active: true },
+        where: { userId_company: { userId: request.requesterId, company: normalizedCompany } },
+        create: { userId: request.requesterId, company: normalizedCompany, active: true },
         update: { active: true }
       });
     } else if (request.requestType === 'role_assignment' && request.requestedRoleKey) {
+      if (request.requestedRoleKey === 'super_admin' || !ROLES.includes(request.requestedRoleKey)) {
+        throw new PermissionError(400, 'INVALID_ROLE', 'Requested role cannot be provisioned via access request.');
+      }
       await prisma.userRoleAssignment.upsert({
         where: {
           userId_roleKey_company: {
@@ -475,6 +498,10 @@ export async function reviewAccessRequest(prisma, id, decision, actorId, reviewN
         update: { active: true, expiresAt }
       });
     } else if (request.requestType === 'permission_override' && request.requestedPermissionKey) {
+      const cap = getCapability(request.requestedPermissionKey);
+      if (!cap || cap.immutable) {
+        throw new PermissionError(400, 'INVALID_CAPABILITY', 'Requested capability is invalid or immutable.');
+      }
       await prisma.userPermissionOverride.upsert({
         where: {
           userId_permissionKey_company: {

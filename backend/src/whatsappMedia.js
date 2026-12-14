@@ -435,12 +435,25 @@ export async function processMediaRecord(prisma, mediaRecord, {
     // lookaside.fbsbx.com requires Authorization: Bearer <token>.
     // It then 302-redirects to fbcdn.net edge hosts which authenticate via pre-signed URL query parameters.
     let binRes = null;
+    const isAllowedMetaHost = (rawUrl) => {
+      try {
+        const parsed = new URL(rawUrl || '');
+        const host = parsed.hostname.toLowerCase();
+        return parsed.protocol === 'https:' && ['facebook.com', 'fbcdn.net', 'fbsbx.com', 'whatsapp.net', 'whatsapp.com'].some(d => host === d || host.endsWith(`.${d}`));
+      } catch {
+        return false;
+      }
+    };
+    if (!isAllowedMetaHost(meta.url)) {
+      throw new Error('Untrusted Meta media URL');
+    }
 
     // Strategy 1: Natural redirect follow (WHATWG fetch automatically strips Authorization on cross-origin redirects)
     try {
       binRes = await fetchImpl(meta.url, {
         headers: downloadHeaders,
-        redirect: 'follow'
+        redirect: 'follow',
+        signal: AbortSignal.timeout(15000)
       });
     } catch (e) {
       binRes = null;
@@ -449,20 +462,26 @@ export async function processMediaRecord(prisma, mediaRecord, {
     // Strategy 2: If natural follow was not successful, handle redirect explicitly
     if (!binRes || !binRes.ok) {
       try {
+        if (!isAllowedMetaHost(meta.url)) throw new Error('Untrusted Meta media URL');
         const redirectCheck = await fetchImpl(meta.url, {
           headers: downloadHeaders,
-          redirect: 'manual'
+          redirect: 'manual',
+          signal: AbortSignal.timeout(15000)
         });
         if (redirectCheck && redirectCheck.status >= 300 && redirectCheck.status < 400) {
           const location = redirectCheck.headers?.get?.('location');
-          if (location) {
+          if (location && isAllowedMetaHost(location)) {
             // Fetch CDN location WITHOUT Authorization header so fbcdn.net edge cache does not reject it
             binRes = await fetchImpl(location, {
-              headers: { 'User-Agent': downloadHeaders['User-Agent'] }
+              headers: { 'User-Agent': downloadHeaders['User-Agent'] },
+              signal: AbortSignal.timeout(15000)
             });
-            // If CDN required Authorization, attempt once with headers
+            // If CDN required Authorization, attempt once with headers only on verified Meta hosts
             if (!binRes || !binRes.ok) {
-              binRes = await fetchImpl(location, { headers: downloadHeaders });
+              binRes = await fetchImpl(location, {
+                headers: downloadHeaders,
+                signal: AbortSignal.timeout(15000)
+              });
             }
           }
         }
@@ -470,9 +489,10 @@ export async function processMediaRecord(prisma, mediaRecord, {
     }
 
     // Strategy 3: Fallback direct attempt with headers
-    if (!binRes || !binRes.ok) {
+    if ((!binRes || !binRes.ok) && isAllowedMetaHost(meta.url)) {
       binRes = await fetchImpl(meta.url, {
-        headers: downloadHeaders
+        headers: downloadHeaders,
+        signal: AbortSignal.timeout(15000)
       }).catch(() => null);
     }
 
@@ -609,15 +629,26 @@ export async function downloadMediaObject(mediaRecord, {
         if (metaRes.ok) {
           const meta = await metaRes.json().catch(() => ({}));
           if (meta?.url) {
+            let safeMetaUrl = false;
+            try {
+              const u = new URL(meta.url);
+              const h = u.hostname.toLowerCase();
+              safeMetaUrl = u.protocol === 'https:' && ['facebook.com', 'fbcdn.net', 'fbsbx.com', 'whatsapp.net', 'whatsapp.com'].some(d => h === d || h.endsWith(`.${d}`));
+            } catch {}
+            if (!safeMetaUrl) {
+              return null;
+            }
             const binRes = await fetch(meta.url, {
               headers: {
                 Authorization: `Bearer ${token}`,
                 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36'
-              }
+              },
+              signal: AbortSignal.timeout(15000)
             });
-            if (binRes.ok) {
+            const declaredLen = Number(binRes.headers?.get?.('content-length') || 0);
+            if (binRes.ok && declaredLen <= MAX_MEDIA_BYTES) {
               const buffer = Buffer.from(await binRes.arrayBuffer());
-              if (buffer.length) {
+              if (buffer.length && buffer.length <= MAX_MEDIA_BYTES) {
                 // Self-healing: persist to public.media_files so subsequent requests are instant
                 if (prisma?.$executeRawUnsafe) {
                   await saveMediaToDatabase(prisma, mediaRecord.storage_key, meta.mime_type || mediaRecord.mime_type, buffer).catch(() => null);

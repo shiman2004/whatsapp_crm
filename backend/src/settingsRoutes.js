@@ -2,6 +2,7 @@ import { SettingsService, VersionConflictError, DEFAULT_SETTINGS } from './servi
 import { getPrisma, getDbStatus } from './db.js';
 import { readBoundedJson, PayloadTooLargeError, REQUEST_BODY_LIMITS } from './requestBody.js';
 import { dryRunAutomationRule } from './automationEngine.js';
+import { authorize, getActorCompanyMemberships, AuthorizationError } from './authorizationService.js';
 
 function json(res, status, data) {
   res.writeHead(status, { 'Content-Type': 'application/json' });
@@ -78,7 +79,22 @@ export async function handleSettingsRoutes(req, res, pathname, user, correlation
     if (pathname === '/api/custom-fields/definitions' && req.method === 'GET') {
       const q = queryOf(req);
       const entity = q.entity || '';
-      const company = q.company || 'RWC';
+      const company = String(q.company || 'RWC').toUpperCase();
+      if (user.role !== 'super_admin') {
+        try {
+          const allowedCompanies = await getActorCompanyMemberships(user.id, user.role);
+          if (!allowedCompanies.includes(company)) {
+            json(res, 403, { success: false, error: 'You do not have access to custom field definitions for this company.' });
+            return true;
+          }
+        } catch (err) {
+          if (err instanceof AuthorizationError && err.status === 503) {
+            json(res, 503, { success: false, error: err.message });
+            return true;
+          }
+          throw err;
+        }
+      }
       const [companySetting, allSetting] = await Promise.all([
         SettingsService.getSetting('custom_fields', 'company', company).catch(() => null),
         company !== 'ALL' ? SettingsService.getSetting('custom_fields', 'company', 'ALL').catch(() => null) : Promise.resolve(null),
@@ -99,6 +115,94 @@ export async function handleSettingsRoutes(req, res, pathname, user, correlation
       if (!allowedEntities.has(entityType) || !entityId) {
         json(res, 400, { success: false, error: 'Invalid custom field entity type or ID.' });
         return true;
+      }
+
+      if (req.method === 'GET' || req.method === 'PUT') {
+        try {
+          const isWrite = req.method === 'PUT';
+          if (entityType === 'lead') {
+            const lead = await prisma.lead.findUnique({
+              where: { id: entityId },
+              select: { id: true, company: true, assignedTo: true },
+            });
+            if (!lead) {
+              json(res, 404, { success: false, error: 'Lead not found.' });
+              return true;
+            }
+            const decision = await authorize(user, isWrite ? 'crm.contact.update' : 'crm.contact.view', lead, {
+              company: lead.company || 'RWC',
+            });
+            if (!decision.allowed) {
+              json(res, 403, { success: false, error: decision.message || 'Forbidden.' });
+              return true;
+            }
+          } else if (entityType === 'appointment') {
+            const rows = await prisma.$queryRawUnsafe(
+              `SELECT a.id, b.company FROM public.appointments a JOIN public.branches b ON a.branch_id = b.id WHERE a.id = $1 LIMIT 1;`,
+              entityId
+            );
+            if (!rows?.length) {
+              json(res, 404, { success: false, error: 'Appointment not found.' });
+              return true;
+            }
+            if (user.role !== 'super_admin') {
+              const allowedCompanies = await getActorCompanyMemberships(user.id, user.role);
+              if (!allowedCompanies.includes(String(rows[0].company || '').toUpperCase())) {
+                json(res, 403, { success: false, error: 'Appointment is outside your company scope.' });
+                return true;
+              }
+            }
+          } else if (entityType === 'patient') {
+            const customer = await prisma.customer.findUnique({
+              where: { id: entityId },
+              select: { id: true, leads: { select: { id: true, company: true, assignedTo: true } } },
+            });
+            if (!customer) {
+              json(res, 404, { success: false, error: 'Patient not found.' });
+              return true;
+            }
+            if (user.role !== 'super_admin') {
+              const allowedCompanies = await getActorCompanyMemberships(user.id, user.role);
+              const apptCompanies = await prisma.$queryRawUnsafe(
+                `SELECT DISTINCT b.company FROM public.appointments a JOIN public.branches b ON a.branch_id = b.id WHERE a.patient_id = $1;`,
+                entityId
+              );
+              const patientCompanies = new Set([
+                ...(customer.leads || []).map(l => String(l.company || 'RWC').toUpperCase()),
+                ...(apptCompanies || []).map(r => String(r.company || '').toUpperCase()).filter(Boolean),
+              ]);
+              const hasCompanyAccess = [...patientCompanies].some(c => allowedCompanies.includes(c));
+              if (!hasCompanyAccess) {
+                json(res, 403, { success: false, error: 'Patient is outside your company scope.' });
+                return true;
+              }
+            }
+          } else if (entityType === 'student') {
+            const student = await prisma.user.findUnique({
+              where: { id: entityId },
+              select: { id: true, company: true },
+            });
+            if (!student) {
+              json(res, 404, { success: false, error: 'Student not found.' });
+              return true;
+            }
+            const studentCompany = String(student.company || 'CRAS').toUpperCase();
+            if (user.role !== 'super_admin') {
+              const allowedCompanies = await getActorCompanyMemberships(user.id, user.role);
+              if (!allowedCompanies.includes(studentCompany)) {
+                json(res, 403, { success: false, error: 'Student is outside your company scope.' });
+                return true;
+              }
+            }
+          }
+        } catch (err) {
+          if (err instanceof AuthorizationError && err.status === 503) {
+            json(res, 503, { success: false, error: err.message });
+            return true;
+          }
+          json(res, 500, { success: false, error: 'Unable to verify custom field authorization.' });
+          return true;
+        }
       }
 
       if (req.method === 'GET') {

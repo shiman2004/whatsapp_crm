@@ -1,8 +1,8 @@
 import crypto from 'crypto';
+import { JWT_SECRET } from './runtimeConfig.js';
 
 function getCipherKey() {
-  const raw = process.env.JWT_SECRET || 'royal_wellness_credentials_aes_cipher_key_2026';
-  return crypto.createHash('sha256').update(raw).digest();
+  return crypto.createHash('sha256').update(JWT_SECRET).digest();
 }
 
 /** Reversible AES-256-GCM encryption for credentials viewable exclusively by Super Admin. */
@@ -105,13 +105,6 @@ export function verifySecret(providedSecret, storedCredential) {
     }
   }
 
-  try {
-    const pBuf = Buffer.from(providedStr);
-    const sBuf = Buffer.from(storedStr);
-    if (pBuf.length === sBuf.length && crypto.timingSafeEqual(pBuf, sBuf)) {
-      return { match: true, needsRehash: true };
-    }
-  } catch {}
   return { match: false, needsRehash: false };
 }
 

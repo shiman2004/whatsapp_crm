@@ -37,7 +37,21 @@ export async function handleStaffRoutes(req, res, pathname, authUser, ctx = {}) 
       try {
         const users = await prisma.user.findMany({
           where: { active: true },
-          orderBy: { createdAt: 'asc' }
+          orderBy: { createdAt: 'asc' },
+          select: {
+            id: true,
+            fullName: true,
+            email: true,
+            phone: true,
+            role: true,
+            branch: true,
+            company: true,
+            active: true,
+            createdAt: true,
+            updatedAt: true,
+            pin: true,
+            password: true
+          }
         });
         if (users && users.length > 0) {
           const mappedUsers = users

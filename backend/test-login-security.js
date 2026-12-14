@@ -335,12 +335,12 @@ server.listen(testPort, '127.0.0.1', async () => {
     assert.strictEqual(wrongVerify.match, false, 'Mismatched secret must fail');
     console.log('  ✅ 6.2 verifySecret performs constant-time cryptographic verification');
 
-    // 6.3 Safe migration: legacy plaintext is matched and flags needsRehash
+    // 6.3 Plaintext stored credentials are rejected (no plaintext fallback)
     const legacyPlaintext = 'legacy_staff_password';
     const legacyVerify = verifySecret('legacy_staff_password', legacyPlaintext);
-    assert.strictEqual(legacyVerify.match, true, 'Legacy plaintext must match');
-    assert.strictEqual(legacyVerify.needsRehash, true, 'Legacy plaintext must flag needsRehash for upgrade');
-    console.log('  ✅ 6.3 Safe migration: legacy plaintext matches and triggers needsRehash transparently');
+    assert.strictEqual(legacyVerify.match, false, 'Plaintext stored credential must be rejected');
+    assert.strictEqual(legacyVerify.needsRehash, false);
+    console.log('  ✅ 6.3 Plaintext stored credentials rejected without fallback');
 
     // 6.4 Canonical users pre-hashed verification
     for (const u of CANONICAL_USERS) {

@@ -4783,7 +4783,10 @@ export const CrmProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const refreshStaffUsers = useCallback(async () => {
     try {
-      const res = await fetch(`${API_BASE_URL}/api/coordinators`);
+      const token = await ensureValidAuthToken();
+      const res = await fetch(`${API_BASE_URL}/api/coordinators`, {
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+      });
       if (res.ok) {
         const dbCoords: any[] = await res.json().catch(() => []);
         if (Array.isArray(dbCoords)) {

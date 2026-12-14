@@ -49,6 +49,7 @@ export type NavTab =
   | 'chat'
   | 'broadcast'
   | 'appointment-rooms'
+  | 'online-consultation'
   | 'settings'
   | 'security-access'
   | 'treatments'
@@ -213,6 +214,13 @@ export const NAV_SECTIONS: NavSection[] = [
         icon: CalendarDays,
         path: '/appointments',
         children: appointmentChildren,
+      },
+      {
+        id: 'online-consultation',
+        label: 'Online Consultation',
+        description: 'Online consultation dashboard, calendar, settings & booking links',
+        icon: CalendarDays,
+        path: '/online-consultation-crm',
       },
       {
         id: 'broadcast',

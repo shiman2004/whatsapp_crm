@@ -694,8 +694,16 @@ model Appointment {
   updatedById        String?   @map("updated_by_id") @db.VarChar(50)
   createdAt          DateTime  @default(now()) @map("created_at")
   updatedAt          DateTime  @updatedAt @map("updated_at")
-  cancelledAt        DateTime? @map("cancelled_at")
-  cancellationReason String?   @map("cancellation_reason") @db.Text
+  cancelledAt                 DateTime? @map("cancelled_at")
+  cancellationReason          String?   @map("cancellation_reason") @db.Text
+  bookingReference            String?   @unique @map("booking_reference") @db.VarChar(60)
+  bookingSource               String?   @map("booking_source") @db.VarChar(30)
+  publicBookingTokenHash      String?   @map("public_booking_token_hash") @db.VarChar(128)
+  publicBookingTokenExpiresAt DateTime? @map("public_booking_token_expires_at")
+  publicBookingTokenRevokedAt DateTime? @map("public_booking_token_revoked_at")
+  pendingExpiresAt            DateTime? @map("pending_expires_at")
+  notificationStatus          String?   @map("notification_status") @db.VarChar(40)
+  notificationError           String?   @map("notification_error") @db.Text
 
   branch        Branch                     @relation(fields: [branchId], references: [id], onDelete: Cascade)
   room          Room?                      @relation(fields: [roomId], references: [id], onDelete: SetNull)
@@ -1559,4 +1567,44 @@ model PatientAssessmentAudit {
   @@index([submissionId])
   @@index([action])
   @@map("patient_assessment_audits")
+}
+
+// Online Consultation Booking Settings & Exceptions
+model OnlineConsultationSetting {
+  id                       String   @id @default("default") @db.VarChar(50)
+  workspaceId              String   @default("default") @map("workspace_id") @db.VarChar(50)
+  workingDays              Json     @default("[1,2,3,4,5,6,0]") @map("working_days")
+  startTime                String   @default("16:30") @map("start_time") @db.VarChar(10)
+  endTime                  String   @default("18:30") @map("end_time") @db.VarChar(10)
+  slotDurationMinutes      Int      @default(20) @map("slot_duration_minutes")
+  maxCapacityPerSlot       Int      @default(1) @map("max_capacity_per_slot")
+  timezone                 String   @default("Asia/Colombo") @db.VarChar(60)
+  autoConfirm              Boolean  @default(false) @map("auto_confirm")
+  pendingExpiryMinutes     Int      @default(30) @map("pending_expiry_minutes")
+  reminderMinutesBefore    Int      @default(60) @map("reminder_minutes_before")
+  defaultBranchId          String?  @map("default_branch_id") @db.VarChar(50)
+  defaultDoctorId          String?  @map("default_doctor_id") @db.VarChar(50)
+  defaultTreatmentId       String?  @map("default_treatment_id") @db.VarChar(50)
+  sessions                 Json?    @map("sessions")
+  updatedById              String?  @map("updated_by_id") @db.VarChar(50)
+  createdAt                DateTime @default(now()) @map("created_at")
+  updatedAt                DateTime @updatedAt @map("updated_at")
+
+  @@unique([workspaceId])
+  @@map("online_consultation_settings")
+}
+
+model OnlineConsultationException {
+  id           String   @id @db.VarChar(50)
+  workspaceId  String   @default("default") @map("workspace_id") @db.VarChar(50)
+  date         String   @db.VarChar(20)
+  type         String   @db.VarChar(30) // blocked_date | holiday | special_hours | blocked_period | extra_session
+  startTime    String?  @map("start_time") @db.VarChar(10)
+  endTime      String?  @map("end_time") @db.VarChar(10)
+  reason       String?  @db.VarChar(255)
+  createdById  String?  @map("created_by_id") @db.VarChar(50)
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  @@index([workspaceId, date])
+  @@map("online_consultation_exceptions")
 }

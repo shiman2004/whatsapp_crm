@@ -38,6 +38,8 @@ const DoctorScheduleView = lazyWithChunkRecovery(() => import('./components/appo
 const MarketingModule = lazyWithChunkRecovery(() => import('./components/marketing/MarketingModule').then((m) => ({ default: m.MarketingModule })));
 const PatientAssessmentWorkspace = lazyWithChunkRecovery(() => import('./components/clinical/PatientAssessmentWorkspace').then((m) => ({ default: m.PatientAssessmentWorkspace })));
 const PublicPatientAssessmentPortal = lazyWithChunkRecovery(() => import('./components/clinical/PublicPatientAssessmentPortal').then((m) => ({ default: m.PublicPatientAssessmentPortal })));
+const OnlineConsultationWorkspace = lazyWithChunkRecovery(() => import('./components/online-consultation/OnlineConsultationWorkspace').then((m) => ({ default: m.OnlineConsultationWorkspace })));
+const PublicOnlineConsultationPage = lazyWithChunkRecovery(() => import('./components/online-consultation/PublicOnlineConsultationPage').then((m) => ({ default: m.PublicOnlineConsultationPage })));
 
 const NotFound: React.FC = () => (
   <div className="mx-auto mt-10 w-full max-w-xl">
@@ -112,6 +114,8 @@ const MainLayout: React.FC = () => {
         if (route.child?.id === 'availability') return <DoctorAvailabilityView />;
         if (route.child?.id === 'doctors') return <DoctorScheduleView />;
         return <AppointmentBookingsView />;
+      case 'online-consultation':
+        return <OnlineConsultationWorkspace />;
       case 'marketing':
         return <MarketingModule />;
       case 'settings':
@@ -175,6 +179,19 @@ const RootApp: React.FC = () => {
 };
 
 export default function App() {
+  const isPublicOnlineConsultation =
+    window.location.pathname === '/online-consultation' ||
+    window.location.pathname.startsWith('/online-consultation/') ||
+    window.location.hash.startsWith('#/online-consultation');
+  if (isPublicOnlineConsultation) {
+    return (
+      <ErrorBoundary fallbackTitle="Online Consultation Error">
+        <Suspense fallback={<InlineLoader />}>
+          <PublicOnlineConsultationPage />
+        </Suspense>
+      </ErrorBoundary>
+    );
+  }
   const pathMatch = window.location.pathname.match(/^\/patient-assessment\/([^/]+)/) || window.location.hash.match(/^#\/patient-assessment\/([^/]+)/);
   if (pathMatch && pathMatch[1]) {
     return (

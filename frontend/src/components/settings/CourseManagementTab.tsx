@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
-import { useCrm } from '../../../context/CrmContext';
-import { Treatment } from '../../../types';
+import { useCrm } from '../../context/CrmContext';
+import { Treatment } from '../../types';
 import {
   GraduationCap,
   Plus,

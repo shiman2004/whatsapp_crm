@@ -1,10 +1,10 @@
 import React, { useState } from 'react';
 import { useCrm } from '../../../context/CrmContext';
-import { CourseManagementTab } from './CourseManagementTab';
-import { TreatmentManagementTab } from './TreatmentManagementTab';
+import { CourseManagementTab } from '../../settings/CourseManagementTab';
+import { TreatmentManagementTab } from '../../settings/TreatmentManagementTab';
 import { StageManagementTab } from './StageManagementTab';
 import { AdminAccountsTab } from './AdminAccountsTab';
-import { LabelManagementTab } from './LabelManagementTab';
+import { LabelManagementTab } from '../../settings/LabelManagementTab';
 import {
   Sliders,
   GraduationCap,

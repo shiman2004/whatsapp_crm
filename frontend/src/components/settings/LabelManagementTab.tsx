@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
-import { useCrm } from '../../../context/CrmContext';
-import { ChatLabel } from '../../../types';
+import { useCrm } from '../../context/CrmContext';
+import { ChatLabel } from '../../types';
 import {
   Tag,
   Plus,

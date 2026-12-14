@@ -18,7 +18,7 @@ import { SystemMonitoringSection } from './SystemMonitoringSection';
 import { ReportingSettingsSection } from './ReportingSettingsSection';
 import { AppearanceSection } from './AppearanceSection';
 import { SettingsLayout } from './SettingsLayout';
-import { LabelManagementTab } from '../admin/SuperAdminSettings/LabelManagementTab';
+import { LabelManagementTab } from './LabelManagementTab';
 
 export const EnterpriseSettingsHub: React.FC = () => {
   const getHashSection = () => {

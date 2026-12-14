@@ -85,7 +85,9 @@ await prisma.user.upsert({
 });
 
 const testPhones = ['+94770000001', '+94770000002', '+94770000003', '+94770000004'];
+let createdLeadId = null;
 
+try {
 // Clean up any test records in test DB
 const existingContacts = await prisma.marketingContact.findMany({
   where: { normalizedPhone: { in: testPhones } },
@@ -192,6 +194,7 @@ console.log('✅ Pass 6 & 7: Batch import completed with row audits: 2 saved, 2 
 console.log('--- Scenarios 8 & 9: Round-Robin Assignment Engine ---');
 const contactsToAssign = await prisma.marketingContact.findMany({
   where: { normalizedPhone: { in: ['+94770000001', '+94770000002'] } },
+  orderBy: { normalizedPhone: 'asc' },
   select: { id: true }
 });
 assert.equal(contactsToAssign.length, 2);
@@ -308,7 +311,7 @@ assert.equal(convertRes.status, 200, 'Conversion should succeed');
 assert.equal(convertRes.body.data.duplicate, false);
 assert.notEqual(convertRes.body.data.lead?.id, null);
 
-const createdLeadId = convertRes.body.data.lead.id;
+createdLeadId = convertRes.body.data.lead.id;
 const finalContact = await prisma.marketingContact.findUnique({ where: { id: updatedContact.id } });
 assert.equal(finalContact.lifecycleStatus, 'converted');
 assert.equal(finalContact.convertedLeadId, createdLeadId);
@@ -381,21 +384,24 @@ await handleMarketingRoutes(
 assert.equal(coordinatorReportDeniedRes.status, 403, 'Coordinators should not view company reports');
 console.log('✅ Pass 15 & 16: Dashboard KPIs and CSV reports generated with mathematically sound rates.\n');
 
-// Cleanup synthetic records
-const finalExistingContacts = await prisma.marketingContact.findMany({
-  where: { normalizedPhone: { in: testPhones } },
-  select: { id: true }
-});
-const finalContactIds = finalExistingContacts.map(c => c.id);
-if (finalContactIds.length) {
-  await prisma.marketingLeadConversion.deleteMany({ where: { contactId: { in: finalContactIds } } }).catch(() => {});
-  await prisma.marketingTask.deleteMany({ where: { contactId: { in: finalContactIds } } }).catch(() => {});
-  await prisma.marketingContactActivity.deleteMany({ where: { contactId: { in: finalContactIds } } }).catch(() => {});
-  await prisma.marketingConsentEvent.deleteMany({ where: { marketingContactId: { in: finalContactIds } } }).catch(() => {});
-  await prisma.marketingContact.deleteMany({ where: { id: { in: finalContactIds } } }).catch(() => {});
-}
-if (createdLeadId) {
-  await prisma.lead.delete({ where: { id: createdLeadId } }).catch(() => {});
+} finally {
+  // Cleanup synthetic records
+  const finalExistingContacts = await prisma.marketingContact.findMany({
+    where: { normalizedPhone: { in: testPhones } },
+    select: { id: true }
+  }).catch(() => []);
+  const finalContactIds = finalExistingContacts.map(c => c.id);
+  if (finalContactIds.length) {
+    await prisma.marketingLeadConversion.deleteMany({ where: { contactId: { in: finalContactIds } } }).catch(() => {});
+    await prisma.marketingTask.deleteMany({ where: { contactId: { in: finalContactIds } } }).catch(() => {});
+    await prisma.marketingContactActivity.deleteMany({ where: { contactId: { in: finalContactIds } } }).catch(() => {});
+    await prisma.marketingConsentEvent.deleteMany({ where: { marketingContactId: { in: finalContactIds } } }).catch(() => {});
+    await prisma.marketingContact.deleteMany({ where: { id: { in: finalContactIds } } }).catch(() => {});
+  }
+  if (createdLeadId) {
+    await prisma.lead.delete({ where: { id: createdLeadId } }).catch(() => {});
+  }
+  await prisma.$disconnect().catch(() => {});
 }
 
 console.log('======================================================================');

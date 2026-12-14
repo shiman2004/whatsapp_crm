@@ -47,14 +47,18 @@ function computeMetaSig(payload, secret = APP_SECRET) {
 
 server.listen(TEST_PORT, '127.0.0.1', async () => {
   let passedCount = 0;
+  let exitCode = 0;
+  const createdUserIds = [];
+  let prisma = null;
+  let dbAvailable = false;
   function pass(msg) {
     passedCount++;
     console.log(`  ✅ ${msg}`);
   }
 
   try {
-    const prisma = getPrisma();
-    const dbAvailable = Boolean(prisma && getDbStatus());
+    prisma = getPrisma();
+    dbAvailable = Boolean(prisma && getDbStatus());
     const testSuffix = Math.random().toString(36).substring(2, 8);
 
     // =========================================================================
@@ -241,6 +245,7 @@ server.listen(TEST_PORT, '127.0.0.1', async () => {
             company: 'RWC'
           }
         });
+        createdUserIds.push(u.id);
       }
     } else {
       for (const u of testUsers) {
@@ -432,11 +437,22 @@ server.listen(TEST_PORT, '127.0.0.1', async () => {
     pass('3.7 Legitimate payload within bounds parses cleanly and is not rejected');
 
     console.log(`\n🎉 ALL ${passedCount} PHASE 2 SECURITY REGRESSION TEST CASES PASSED SUCCESSFULLY!\n`);
-    process.exit(0);
   } catch (err) {
     console.error('\n❌ Phase 2 Security Regression Test Failed:', err);
-    process.exit(1);
+    exitCode = 1;
   } finally {
-    server.close();
+    if (dbAvailable && createdUserIds.length > 0) {
+      await prisma.$executeRawUnsafe(
+        `DELETE FROM public.user_sessions WHERE user_id = ANY($1::text[])`,
+        createdUserIds
+      ).catch(() => {});
+      await prisma.user.deleteMany({ where: { id: { in: createdUserIds } } }).catch(() => {});
+    }
+    server.closeAllConnections?.();
+    await new Promise((resolve) => server.close(resolve));
+    if (prisma) {
+      await prisma.$disconnect().catch(() => {});
+    }
+    process.exit(exitCode);
   }
 });

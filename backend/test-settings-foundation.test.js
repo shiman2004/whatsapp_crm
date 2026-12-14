@@ -256,6 +256,7 @@ async function runTests() {
       where: { entityType: 'SystemSetting' }
     }).catch(() => {});
     await prisma.$disconnect();
+    server.closeAllConnections?.();
     server.close();
   }
 }

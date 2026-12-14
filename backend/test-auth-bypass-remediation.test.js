@@ -93,6 +93,8 @@ server.listen(TEST_PORT, '127.0.0.1', async () => {
   const prisma = getPrisma();
   const dbAvailable = Boolean(prisma && getDbStatus());
   const testSuffix = Math.random().toString(36).substring(2, 8);
+  const createdUserIds = [];
+  let exitCode = 0;
 
   try {
     resetLoginRateLimits();
@@ -121,6 +123,7 @@ server.listen(TEST_PORT, '127.0.0.1', async () => {
         }
       });
       user1Id = created.id;
+      createdUserIds.push(user1Id);
     } else {
       CANONICAL_USERS.push({
         id: user1Id,
@@ -186,6 +189,7 @@ server.listen(TEST_PORT, '127.0.0.1', async () => {
         }
       });
       adminId = createdAdmin.id;
+      createdUserIds.push(adminId);
     } else {
       CANONICAL_USERS.push({
         id: adminId,
@@ -239,6 +243,7 @@ server.listen(TEST_PORT, '127.0.0.1', async () => {
           company: 'RWC'
         }
       });
+      createdUserIds.push(noCredsId);
     } else {
       CANONICAL_USERS.push({
         id: noCredsId,
@@ -285,6 +290,7 @@ server.listen(TEST_PORT, '127.0.0.1', async () => {
           company: 'RWC'
         }
       });
+      createdUserIds.push(disabledId);
     } else {
       CANONICAL_USERS.push({
         id: disabledId,
@@ -383,6 +389,7 @@ server.listen(TEST_PORT, '127.0.0.1', async () => {
           company: 'ALL'
         }
       });
+      createdUserIds.push(createdStaff.id);
 
       // Login to obtain a valid session and token
       resetLoginRateLimits();
@@ -471,7 +478,7 @@ server.listen(TEST_PORT, '127.0.0.1', async () => {
     const officerPass = 'OfficerSecurePassword2026!';
 
     if (dbAvailable) {
-      await prisma.user.create({
+      const createdOfficer = await prisma.user.create({
         data: {
           email: officerEmail,
           fullName: 'Sarah Fernando',
@@ -482,6 +489,7 @@ server.listen(TEST_PORT, '127.0.0.1', async () => {
           company: 'ALL'
         }
       });
+      createdUserIds.push(createdOfficer.id);
     } else {
       CANONICAL_USERS.push({
         id: `officer_${testSuffix}`,
@@ -514,7 +522,7 @@ server.listen(TEST_PORT, '127.0.0.1', async () => {
     const coordPass = 'CoordSecurePassword2026!';
 
     if (dbAvailable) {
-      await prisma.user.create({
+      const createdCoord = await prisma.user.create({
         data: {
           email: coordEmail,
           fullName: 'Hasini Coordinator',
@@ -525,6 +533,7 @@ server.listen(TEST_PORT, '127.0.0.1', async () => {
           company: 'RWC'
         }
       });
+      createdUserIds.push(createdCoord.id);
     } else {
       CANONICAL_USERS.push({
         id: `coord_${testSuffix}`,
@@ -565,11 +574,22 @@ server.listen(TEST_PORT, '127.0.0.1', async () => {
     console.log('  ⚠️  7.3 Unbounded chunked request-body parsing without Content-Length documented');
 
     console.log('\n🎉 ALL 12 SECURITY REGRESSION TEST CASES PASSED SUCCESSFULLY!\n');
-    process.exit(0);
   } catch (err) {
     console.error('\n❌ Security Regression Test Failed:', err);
-    process.exit(1);
+    exitCode = 1;
   } finally {
-    server.close();
+    if (dbAvailable && createdUserIds.length > 0) {
+      await prisma.$executeRawUnsafe(
+        `DELETE FROM public.user_sessions WHERE user_id = ANY($1::text[])`,
+        createdUserIds
+      ).catch(() => {});
+      await prisma.user.deleteMany({ where: { id: { in: createdUserIds } } }).catch(() => {});
+    }
+    server.closeAllConnections?.();
+    await new Promise((resolve) => server.close(resolve));
+    if (prisma) {
+      await prisma.$disconnect().catch(() => {});
+    }
+    process.exit(exitCode);
   }
 });

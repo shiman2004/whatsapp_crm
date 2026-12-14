@@ -12,7 +12,7 @@ import {
 } from 'lucide-react';
 import { useSettingsSection } from './useSettingsSection';
 import { SettingsLayout } from './SettingsLayout';
-import { CourseManagementTab } from '../admin/SuperAdminSettings/CourseManagementTab';
+import { CourseManagementTab } from './CourseManagementTab';
 
 interface AcademicSettingsProps {
   currentSectionId: string;

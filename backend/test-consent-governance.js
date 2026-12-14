@@ -63,6 +63,7 @@ const coordinatorCras = { id: 'test-coord-cras', role: 'coordinator', active: tr
 
 // Clean previous fixtures
 const testPhones = ['+94711999001', '+94711999002', '+94711999003'];
+try {
 const existing = await prisma.marketingContact.findMany({
   where: { normalizedPhone: { in: testPhones } },
   select: { id: true },
@@ -314,25 +315,35 @@ const existingLeads = await prisma.lead.findMany({ take: 5 });
 assert(existingLeads.length > 0, 'Existing CRM leads intact');
 console.log(`✅ Pass 17: Verified ${existingLeads.length} existing CRM leads remain completely intact.\n`);
 
-// Clean up test fixtures
-await prisma.marketingConsentEvent.deleteMany({
-  where: { marketingContactId: { in: [contact1.id, contact2.id, crasContact.id] } },
-}).catch(() => {});
-await prisma.marketingSuppression.deleteMany({
-  where: { contactId: { in: [contact1.id, contact2.id, crasContact.id] } },
-}).catch(() => {});
-await prisma.marketingTask.deleteMany({
-  where: { contactId: { in: [contact1.id, contact2.id, crasContact.id] } },
-}).catch(() => {});
-await prisma.marketingLeadConversion.deleteMany({
-  where: { contactId: { in: [contact1.id, contact2.id, crasContact.id] } },
-}).catch(() => {});
-await prisma.marketingContactActivity.deleteMany({
-  where: { contactId: { in: [contact1.id, contact2.id, crasContact.id] } },
-}).catch(() => {});
-await prisma.marketingContact.deleteMany({
-  where: { id: { in: [contact1.id, contact2.id, crasContact.id] } },
-}).catch(() => {});
+} finally {
+  // Clean up test fixtures
+  const cleanupContacts = await prisma.marketingContact.findMany({
+    where: { normalizedPhone: { in: testPhones } },
+    select: { id: true },
+  }).catch(() => []);
+  const cleanupIds = cleanupContacts.map(c => c.id);
+  if (cleanupIds.length) {
+    await prisma.marketingConsentEvent.deleteMany({
+      where: { marketingContactId: { in: cleanupIds } },
+    }).catch(() => {});
+    await prisma.marketingSuppression.deleteMany({
+      where: { contactId: { in: cleanupIds } },
+    }).catch(() => {});
+    await prisma.marketingTask.deleteMany({
+      where: { contactId: { in: cleanupIds } },
+    }).catch(() => {});
+    await prisma.marketingLeadConversion.deleteMany({
+      where: { contactId: { in: cleanupIds } },
+    }).catch(() => {});
+    await prisma.marketingContactActivity.deleteMany({
+      where: { contactId: { in: cleanupIds } },
+    }).catch(() => {});
+    await prisma.marketingContact.deleteMany({
+      where: { id: { in: cleanupIds } },
+    }).catch(() => {});
+  }
+  await prisma.$disconnect().catch(() => {});
+}
 
 console.log('======================================================================');
 console.log('🎉 ALL 17 CONSENT GOVERNANCE & PROTECTION GATE CHECKS PASSED!');

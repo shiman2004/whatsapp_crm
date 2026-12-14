@@ -587,6 +587,8 @@ async function runE2EWorkflowMatrix() {
       }
     } catch (e) {
       console.warn('Cleanup warning:', e.message);
+    } finally {
+      await prisma.$disconnect().catch(() => {});
     }
   }
 }

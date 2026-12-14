@@ -31,7 +31,7 @@ import {
   Sparkles,
   Plus
 } from 'lucide-react';
-import { parseCourseMetadata } from '../admin/SuperAdminSettings/CourseManagementTab';
+import { parseCourseMetadata } from '../settings/CourseManagementTab';
 import { CompanyTagBadge } from '../common/CompanyTagBadge';
 import { CustomFieldsPanel } from '../common/CustomFieldsPanel';
 import { WhatsApp24hWindowInfo } from './WhatsApp24hWindowInfo';

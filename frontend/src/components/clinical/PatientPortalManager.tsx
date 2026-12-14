@@ -1,12 +1,16 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import {
-  Link2, Copy, Send, RefreshCw, Ban, FileText, ExternalLink, Search,
-  CheckCircle2, X, UserCheck, ShieldAlert, Eye,
+  Link2, Copy, Send, RefreshCw, Ban, Search,
+  CheckCircle2, ShieldAlert, Eye,
 } from 'lucide-react';
 import { API_BASE_URL } from '../../config/api';
 import { useCrm } from '../../context/CrmContext';
 import { appointmentService } from '../../services/appointmentService';
 import type { PatientSearchResult } from '../../types';
+import {
+  PatientSubmissionDetailView,
+  type PatientSubmissionRecord,
+} from './PatientSubmissionDetailView';
 
 interface Invitation {
   id: string;
@@ -19,23 +23,7 @@ interface Invitation {
   submittedAt?: string | null;
 }
 
-interface Submission {
-  id: string;
-  patientName: string;
-  contactNumber: string;
-  email?: string;
-  branch: string;
-  requestedServices: string[];
-  concerns?: string;
-  medicalHistory?: { existingConditions?: string; previousTreatments?: string };
-  currentMedications?: string[];
-  allergies?: string[];
-  assignedCoordinator?: string | null;
-  reviewStatus: string;
-  submittedAt: string;
-  internalNotes: Array<{ id: string; text: string; byName: string; at: string }>;
-  files: Array<{ id: string; originalFilename: string; detectedMimeType: string; fileSize: number }>;
-}
+type Submission = PatientSubmissionRecord;
 
 const INV_BADGE: Record<string, string> = {
   CREATED: 'bg-slate-500/15 text-slate-400 border-slate-500/30',
@@ -76,8 +64,6 @@ export const PatientPortalManager: React.FC = () => {
   // Submissions table & detail drawer
   const [statusFilter, setStatusFilter] = useState('ALL');
   const [selectedSub, setSelectedSub] = useState<Submission | null>(null);
-  const [detailTab, setDetailTab] = useState<'overview' | 'medical' | 'documents' | 'review'>('overview');
-  const [noteText, setNoteText] = useState('');
 
   const authHeaders = useCallback(() => ({
     'Content-Type': 'application/json',
@@ -193,33 +179,6 @@ export const PatientPortalManager: React.FC = () => {
     }
     setConfirmAction(null);
     void loadData();
-  };
-
-  const handleUpdateSubmission = async (id: string, reviewStatus: string) => {
-    const res = await fetch(`${API_BASE_URL}/api/clinical/patient-submissions/${id}/status`, {
-      method: 'PATCH',
-      headers: authHeaders(),
-      body: JSON.stringify({ reviewStatus, note: noteText }),
-    });
-    if (res.ok) {
-      setNoteText('');
-      const d = await res.json();
-      setSelectedSub(d.data);
-      void loadData();
-      notify('Updated', 'Submission status updated.', 'success');
-    }
-  };
-
-  const handleOpenFile = async (submissionId: string, fileId: string) => {
-    const res = await fetch(`${API_BASE_URL}/api/clinical/patient-submissions/${submissionId}/files/${fileId}`, {
-      headers: authHeaders(),
-    });
-    const data = await res.json();
-    if (res.ok && data.data?.signedUrl) {
-      window.open(data.data.signedUrl, '_blank', 'noopener,noreferrer');
-    } else {
-      notify('File Error', data.error || 'Unable to open file.', 'warning');
-    }
   };
 
   const normalizedQuery = leadSearch.trim().toLowerCase();
@@ -488,7 +447,7 @@ export const PatientPortalManager: React.FC = () => {
                     </span>
                   </td>
                   <td className="py-2.5 text-right">
-                    <button type="button" onClick={() => { setSelectedSub(sub); setDetailTab('overview'); }}
+                    <button type="button" onClick={() => setSelectedSub(sub)}
                       className="inline-flex items-center gap-1 rounded-lg bg-teal-600/10 text-teal-500 px-2.5 py-1 font-semibold hover:bg-teal-600/20">
                       <Eye className="h-3.5 w-3.5" /> View Assessment
                     </button>
@@ -505,79 +464,18 @@ export const PatientPortalManager: React.FC = () => {
         </div>
       </div>
 
-      {/* Assessment Details Side Panel */}
+      {/* Redesigned Assessment Details View */}
       {selectedSub && (
-        <div className="fixed inset-0 z-50 flex justify-end bg-black/50 backdrop-blur-xs">
-          <div className="w-full max-w-xl bg-white dark:bg-[#111B21] h-full overflow-y-auto p-6 space-y-5 shadow-2xl border-l border-[#E0E5E7] dark:border-[#222D34]">
-            <div className="flex items-center justify-between border-b border-[#E0E5E7] dark:border-[#222D34] pb-4">
-              <div>
-                <h3 className="text-lg font-bold">{selectedSub.patientName}</h3>
-                <p className="text-xs text-[#667781] dark:text-[#8696A0]">{selectedSub.contactNumber} · {selectedSub.branch}</p>
-              </div>
-              <button type="button" onClick={() => setSelectedSub(null)} className="rounded-lg p-1.5 hover:bg-slate-100 dark:hover:bg-[#202C33]">
-                <X className="h-5 w-5" />
-              </button>
-            </div>
-
-            <div className="flex gap-2 border-b border-[#E0E5E7] dark:border-[#222D34] pb-2 text-xs font-semibold">
-              {(['overview', 'medical', 'documents', 'review'] as const).map((t) => (
-                <button key={t} type="button" onClick={() => setDetailTab(t)}
-                  className={`px-3 py-1.5 rounded-lg capitalize ${detailTab === t ? 'bg-teal-600 text-white' : 'text-[#667781] dark:text-[#8696A0]'}`}>
-                  {t}
-                </button>
-              ))}
-            </div>
-
-            {detailTab === 'overview' && (
-              <div className="space-y-3 text-xs">
-                <div className="rounded-xl border border-[#E0E5E7] dark:border-[#222D34] p-3 space-y-1.5">
-                  <div><span className="text-slate-400">Email:</span> {selectedSub.email || '—'}</div>
-                  <div><span className="text-slate-400">Requested Services:</span> {selectedSub.requestedServices?.join(', ') || '—'}</div>
-                  <div><span className="text-slate-400">Submitted:</span> {new Date(selectedSub.submittedAt).toLocaleString()}</div>
-                  <div><span className="text-slate-400">Status:</span> {selectedSub.reviewStatus}</div>
-                </div>
-              </div>
-            )}
-
-            {detailTab === 'medical' && (
-              <div className="space-y-3 text-xs">
-                <div className="rounded-xl border border-[#E0E5E7] dark:border-[#222D34] p-3 space-y-2">
-                  <div><span className="font-semibold">Concerns:</span> {selectedSub.concerns || 'None'}</div>
-                  <div><span className="font-semibold">Existing Conditions:</span> {selectedSub.medicalHistory?.existingConditions || 'None'}</div>
-                  <div><span className="font-semibold">Medications:</span> {selectedSub.currentMedications?.join(', ') || 'None'}</div>
-                  <div><span className="font-semibold">Allergies:</span> {selectedSub.allergies?.join(', ') || 'None'}</div>
-                </div>
-              </div>
-            )}
-
-            {detailTab === 'documents' && (
-              <div className="space-y-2 text-xs">
-                {selectedSub.files?.length ? selectedSub.files.map((f) => (
-                  <button key={f.id} type="button" onClick={() => handleOpenFile(selectedSub.id, f.id)}
-                    className="w-full flex items-center justify-between rounded-xl border border-[#E0E5E7] dark:border-[#222D34] p-3 hover:border-teal-500">
-                    <span className="flex items-center gap-2 font-medium"><FileText className="h-4 w-4 text-teal-500" /> {f.originalFilename}</span>
-                    <ExternalLink className="h-4 w-4 text-slate-400" />
-                  </button>
-                )) : <p className="text-slate-400">No documents uploaded.</p>}
-              </div>
-            )}
-
-            {detailTab === 'review' && (
-              <div className="space-y-4 text-xs">
-                <textarea rows={3} placeholder="Add internal note..." value={noteText} onChange={(e) => setNoteText(e.target.value)}
-                  className="w-full rounded-xl border border-[#E0E5E7] dark:border-[#222D34] bg-[#F0F2F5] dark:bg-[#202C33] p-3" />
-                <div className="flex flex-wrap gap-2">
-                  <button type="button" onClick={() => handleUpdateSubmission(selectedSub.id, 'UNDER_CLINICAL_REVIEW')}
-                    className="rounded-xl bg-teal-600 text-white px-3.5 py-2 font-semibold">Mark Under Review</button>
-                  <button type="button" onClick={() => handleUpdateSubmission(selectedSub.id, 'CONTACTED')}
-                    className="rounded-xl bg-indigo-600 text-white px-3.5 py-2 font-semibold inline-flex items-center gap-1"><UserCheck className="h-3.5 w-3.5" /> Mark Contacted</button>
-                  <button type="button" onClick={() => handleUpdateSubmission(selectedSub.id, 'CLOSED')}
-                    className="rounded-xl bg-slate-600 text-white px-3.5 py-2 font-semibold">Close</button>
-                </div>
-              </div>
-            )}
-          </div>
-        </div>
+        <PatientSubmissionDetailView
+          submission={selectedSub}
+          authHeaders={authHeaders}
+          onClose={() => setSelectedSub(null)}
+          onSubmissionUpdated={(updated) => {
+            setSelectedSub(updated);
+            void loadData();
+          }}
+          onNotify={notify}
+        />
       )}
 
       {/* Invitation Success Dialog */}

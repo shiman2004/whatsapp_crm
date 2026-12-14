@@ -356,9 +356,10 @@ export async function handlePatientAssessmentRoutes(req, res, pathname, authUser
     }
 
     if (pathname === '/api/patient-assessment/private-file' && req.method === 'GET') {
-      const key = String(urlObj.searchParams.get('key') || '');
-      const exp = String(urlObj.searchParams.get('exp') || '');
-      const sig = String(urlObj.searchParams.get('sig') || '');
+      const privateFileUrl = new URL(req.url || '/', 'http://localhost');
+      const key = String(privateFileUrl.searchParams.get('key') || '');
+      const exp = String(privateFileUrl.searchParams.get('exp') || '');
+      const sig = String(privateFileUrl.searchParams.get('sig') || '');
       if (!verifySignedPrivateFileParams(key, exp, sig)) {
         sendJson(res, 403, { success: false, error: 'Invalid or expired file link.' });
         return true;
@@ -374,6 +375,7 @@ export async function handlePatientAssessmentRoutes(req, res, pathname, authUser
         'Content-Disposition': 'inline',
         'Cache-Control': 'no-store',
         'Referrer-Policy': 'no-referrer',
+        'Cross-Origin-Resource-Policy': 'cross-origin',
       });
       res.end(record.buffer);
       return true;

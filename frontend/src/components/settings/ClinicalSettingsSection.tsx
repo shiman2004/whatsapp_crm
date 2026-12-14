@@ -10,7 +10,7 @@ import {
 } from 'lucide-react';
 import { useSettingsSection } from './useSettingsSection';
 import { SettingsLayout } from './SettingsLayout';
-import { TreatmentManagementTab } from '../admin/SuperAdminSettings/TreatmentManagementTab';
+import { TreatmentManagementTab } from './TreatmentManagementTab';
 
 interface ClinicalSettingsProps {
   currentSectionId: string;

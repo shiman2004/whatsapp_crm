@@ -10,15 +10,7 @@
  * 6. Audit record synchronization in message_audits table
  */
 
-import dotenv from 'dotenv';
-import fs from 'fs';
-import path from 'path';
 import { getPrisma, checkDbConnection } from './src/db.js';
-
-dotenv.config();
-if (fs.existsSync(path.join(process.cwd(), 'backend', '.env'))) {
-  dotenv.config({ path: path.join(process.cwd(), 'backend', '.env') });
-}
 
 async function runTests() {
   console.log('🧪 Starting Meta WhatsApp Message Status & Blue Tick Verification Suite...\n');

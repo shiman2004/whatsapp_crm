@@ -1,3 +1,4 @@
+import { ButtonSpinner, DotSpinner } from '../ui/loading';
 import React from 'react';
 import { MarketingTask, MarketingContact } from './types';
 import {
@@ -8,7 +9,6 @@ import {
   Clock,
   AlertTriangle,
   ChevronRight,
-  Loader2,
   Calendar,
   Sparkles,
   Search,
@@ -171,7 +171,7 @@ export const MarketingTasks: React.FC<MarketingTasksProps> = ({
 
       {loading ? (
         <div className="p-16 text-center text-xs text-slate-400 flex items-center justify-center gap-2">
-          <Loader2 className="w-5 h-5 animate-spin text-teal-400" />
+          <ButtonSpinner />
           <span>Loading coordinator queue...</span>
         </div>
       ) : filteredTasks.length === 0 ? (

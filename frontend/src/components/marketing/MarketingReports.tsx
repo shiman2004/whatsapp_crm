@@ -1,3 +1,4 @@
+import { ButtonSpinner, DotSpinner } from '../ui/loading';
 import React from 'react';
 import {
   BarChart3,
@@ -7,7 +8,6 @@ import {
   ShieldCheck,
   Database,
   ArrowUpRight,
-  Loader2,
   Download,
   Calendar,
   Filter
@@ -80,7 +80,7 @@ export const MarketingReports: React.FC<MarketingReportsProps> = ({ loading, onR
   if (fetching || loading) {
     return (
       <div className="p-16 text-center text-xs text-slate-400 flex items-center justify-center gap-2">
-        <Loader2 className="w-5 h-5 animate-spin text-teal-400" />
+        <ButtonSpinner />
         <span>Calculating marketing funnel analytics...</span>
       </div>
     );
@@ -151,7 +151,7 @@ export const MarketingReports: React.FC<MarketingReportsProps> = ({ loading, onR
             disabled={exporting}
             className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-700 bg-slate-900 text-xs font-bold text-slate-200 hover:text-teal-300 hover:border-teal-500/50 transition-colors shadow-xs"
           >
-            {exporting ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Download className="w-3.5 h-3.5" />}
+            {exporting ? <ButtonSpinner /> : <Download className="w-3.5 h-3.5" />}
             Export CSV
             </button>
             <button type="button" onClick={() => void loadReports(range)} disabled={fetching || exporting} className="rounded-lg border border-slate-700 bg-slate-900 px-3 py-1.5 text-xs font-bold text-slate-200 hover:text-teal-300 disabled:opacity-50">Refresh</button>

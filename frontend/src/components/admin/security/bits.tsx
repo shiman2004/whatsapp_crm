@@ -1,5 +1,6 @@
 import React, { useEffect, useRef } from 'react';
-import { AlertTriangle, Check, ChevronLeft, ChevronRight, Loader2, Minus, RefreshCw, X } from 'lucide-react';
+import { AlertTriangle, Check, ChevronLeft, ChevronRight, Minus, RefreshCw, X } from 'lucide-react';
+import { ButtonSpinner, DotSpinner } from '../../ui/loading';
 import type { ChangeRisk, Scope } from './types';
 
 export const cx = (...values: (string | false | null | undefined)[]) => values.filter(Boolean).join(' ');
@@ -71,7 +72,7 @@ export const SectionTitle: React.FC<{ title: string; description?: string; actio
 
 export const Spinner: React.FC<{ label?: string }> = ({ label = 'Loading' }) => (
   <span className="inline-flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
-    <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />{label}
+    <ButtonSpinner size={14} label={label} />{label}
   </span>
 );
 
@@ -241,7 +242,7 @@ export const ConfirmDialog: React.FC<{
               tone === 'danger' ? 'bg-rose-600 hover:bg-rose-500' : 'bg-indigo-600 hover:bg-indigo-500',
             )}
           >
-            {busy && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+            {busy && <ButtonSpinner />}
             {confirmLabel}
           </button>
         </footer>

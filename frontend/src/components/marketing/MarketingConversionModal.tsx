@@ -1,6 +1,7 @@
 import React from 'react';
 import { MarketingContact, MarketingLeadConversion } from './types';
-import { Sparkles, ArrowRight, CheckCircle2, AlertTriangle, ShieldCheck, Loader2, X, Link as LinkIcon, MessageSquare } from 'lucide-react';
+import { Sparkles, ArrowRight, CheckCircle2, AlertTriangle, ShieldCheck, X, Link as LinkIcon, MessageSquare } from 'lucide-react';
+import { ButtonSpinner, DotSpinner } from '../ui/loading';
 import { useCrm } from '../../context/CrmContext';
 
 interface MarketingConversionModalProps {
@@ -203,7 +204,7 @@ export const MarketingConversionModal: React.FC<MarketingConversionModalProps> =
                   onClick={handleLinkExisting}
                   className="px-4 py-2 rounded-lg bg-amber-500 text-slate-950 font-bold text-xs hover:bg-amber-400 inline-flex items-center gap-1.5"
                 >
-                  {submitting ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <LinkIcon className="w-3.5 h-3.5" />}
+                  {submitting ? <ButtonSpinner /> : <LinkIcon className="w-3.5 h-3.5" />}
                   Link & Append Marketing Activity
                 </button>
               </div>
@@ -257,7 +258,7 @@ export const MarketingConversionModal: React.FC<MarketingConversionModalProps> =
                   onClick={handleInitialConvert}
                   className="px-4 py-2 rounded-lg bg-teal-400 text-slate-950 font-bold text-xs hover:bg-teal-300 inline-flex items-center gap-1.5 shadow-sm"
                 >
-                  {submitting && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                  {submitting && <ButtonSpinner />}
                   Confirm & Route to Pipeline
                 </button>
               </div>

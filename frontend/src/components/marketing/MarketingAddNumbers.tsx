@@ -1,8 +1,8 @@
+import { ButtonSpinner, DotSpinner } from '../ui/loading';
 import React from 'react';
 import {
   AlertCircle,
   CheckCircle2,
-  Loader2,
   Plus,
   FileSpreadsheet,
   ClipboardPaste,
@@ -633,7 +633,7 @@ export const MarketingAddNumbers: React.FC<MarketingAddNumbersProps> = ({
                         >
                           {assigningBatch ? (
                             <>
-                              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                              <ButtonSpinner />
                               <span>Allocating Contacts...</span>
                             </>
                           ) : (
@@ -766,7 +766,7 @@ export const MarketingAddNumbers: React.FC<MarketingAddNumbersProps> = ({
               disabled={submitting || !singlePhone.trim()}
               className="inline-flex items-center gap-2 rounded-lg bg-teal-400 px-5 py-2.5 text-xs font-bold text-slate-950 shadow-sm transition-all hover:bg-teal-300 disabled:opacity-50"
             >
-              {submitting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />}
+              {submitting ? <ButtonSpinner /> : <Plus className="h-4 w-4" />}
               <span>Save Contact</span>
             </button>
           </div>
@@ -827,7 +827,7 @@ export const MarketingAddNumbers: React.FC<MarketingAddNumbersProps> = ({
             >
               {submitting ? (
                 <>
-                  <Loader2 className="h-4 w-4 animate-spin" /> Ingesting Numbers...
+                  <ButtonSpinner /> Ingesting Numbers...
                 </>
               ) : (
                 <>
@@ -950,7 +950,7 @@ export const MarketingAddNumbers: React.FC<MarketingAddNumbersProps> = ({
             >
               {submitting ? (
                 <>
-                  <Loader2 className="h-4 w-4 animate-spin" /> Ingesting CSV Batch...
+                  <ButtonSpinner /> Ingesting CSV Batch...
                 </>
               ) : (
                 <>

@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { Tag, X, Check, Loader2, Sparkles, Building2 } from 'lucide-react';
+import { Tag, X, Check, Sparkles, Building2 } from 'lucide-react';
+import { ButtonSpinner, DotSpinner } from '../ui/loading';
 import { useCrm } from '../../context/CrmContext';
 
 export interface CreateAssignLabelModalProps {
@@ -271,7 +272,7 @@ export const CreateAssignLabelModal: React.FC<CreateAssignLabelModalProps> = ({
             >
               {isSubmitting ? (
                 <>
-                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  <ButtonSpinner />
                   <span>Saving...</span>
                 </>
               ) : (

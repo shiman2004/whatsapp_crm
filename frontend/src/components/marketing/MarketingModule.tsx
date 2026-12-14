@@ -13,7 +13,6 @@ import {
   FileText,
   BarChart3,
   RefreshCw,
-  Loader2,
   AlertCircle,
   XCircle,
 } from 'lucide-react';

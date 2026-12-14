@@ -1,3 +1,4 @@
+import { ButtonSpinner, DotSpinner } from '../ui/loading';
 import React from 'react';
 import {
   Plus,
@@ -9,7 +10,6 @@ import {
   Users,
   Clock,
   Sparkles,
-  Loader2,
   Activity,
   UserPlus,
   Target,
@@ -77,7 +77,7 @@ export const MarketingDashboard: React.FC<MarketingDashboardProps> = ({
             <div className="flex items-center gap-2">
               <Activity className="h-4 w-4 text-teal-400" />
               <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-teal-300">Marketing operations</p>
-              {fetching && <Loader2 className="h-3 w-3 animate-spin text-slate-500" aria-label="Refreshing dashboard" />}
+              {fetching && <DotSpinner size={14} label="Refreshing dashboard" />}
             </div>
             <h2 className="mt-1 text-lg font-black tracking-tight text-white">Today&apos;s contact queue</h2>
           </div>

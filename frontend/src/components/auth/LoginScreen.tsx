@@ -1,3 +1,4 @@
+import { ButtonSpinner, DotSpinner } from '../ui/loading';
 import React, { useState, useEffect, useCallback } from 'react';
 import { 
   Lock, 
@@ -16,8 +17,7 @@ import {
   ChevronRight,
   Building2,
   GraduationCap,
-  Clock,
-  Loader2
+  Clock
 } from 'lucide-react';
 import { useCrm, isMockOrDemoUser } from '../../context/CrmContext';
 
@@ -781,7 +781,7 @@ export const LoginScreen: React.FC = () => {
                   
                   {isSubmitting ? (
                     <p className="flex items-center justify-center gap-1.5 text-xs font-semibold text-teal-400 animate-pulse">
-                      <Loader2 className="w-3.5 h-3.5 animate-spin" /> Verifying PIN...
+                      <ButtonSpinner /> Verifying PIN...
                     </p>
                   ) : lockoutSeconds > 0 ? (
                     <div className="my-1 rounded-xl border border-amber-500/40 bg-amber-950/60 p-2.5 text-center text-xs text-amber-200">

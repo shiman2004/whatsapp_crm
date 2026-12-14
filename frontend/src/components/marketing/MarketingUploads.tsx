@@ -1,6 +1,7 @@
 import React from 'react';
 import { MarketingImportBatch, MarketingImportRow } from './types';
-import { Upload, FileSpreadsheet, X, CheckCircle2, AlertTriangle, XCircle, Loader2, Pencil, Trash2 } from 'lucide-react';
+import { Upload, FileSpreadsheet, X, CheckCircle2, AlertTriangle, XCircle, Pencil, Trash2 } from 'lucide-react';
+import { ButtonSpinner, DotSpinner } from '../ui/loading';
 
 interface MarketingUploadsProps {
   uploads: MarketingImportBatch[];
@@ -91,7 +92,7 @@ export const MarketingUploads: React.FC<MarketingUploadsProps> = ({ uploads, loa
 
       {loading ? (
         <div className="p-12 text-center text-xs text-slate-400 flex items-center justify-center gap-2">
-          <Loader2 className="w-4 h-4 animate-spin text-teal-400" />
+          <ButtonSpinner />
           <span>Loading batch audit trail...</span>
         </div>
       ) : uploads.length === 0 ? (
@@ -240,7 +241,7 @@ export const MarketingUploads: React.FC<MarketingUploadsProps> = ({ uploads, loa
                 </div>
               ) : loadingDetail ? (
                 <div className="p-8 text-center text-xs text-slate-400 flex items-center justify-center gap-2">
-                  <Loader2 className="w-4 h-4 animate-spin text-teal-400" />
+                  <ButtonSpinner />
                   <span>Loading batch rows...</span>
                 </div>
               ) : batchRows.length === 0 ? (

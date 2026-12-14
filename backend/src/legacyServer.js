@@ -34,6 +34,7 @@ import {
 } from './whatsappMedia.js';
 import { convertAudioToWhatsAppOggOpus, convertAudioToWhatsAppOggOpusAsync, isOggOpus, isMp3, isMp4OrAac, isWebm } from './audioConverter.js';
 import { handleAppointmentRoutes } from './appointmentRoutes.js';
+import { handleOnlineConsultationRoutes } from './onlineConsultationRoutes.js';
 import { handleCatalogRoutes } from './catalogRoutes.js';
 import { handleStaffRoutes } from './staffRoutes.js';
 import { dispatchAutomationEvent } from './automationEngine.js';
@@ -1244,7 +1245,7 @@ const server = http.createServer(async (req, res) => {
     res.setHeader('Access-Control-Allow-Origin', '*');
   }
   res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, PATCH, DELETE, OPTIONS');
-  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-Hub-Signature-256, x-coordinator-id, x-user-id, x-csrf-token');
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-Hub-Signature-256, x-coordinator-id, x-user-id, x-csrf-token, x-patient-session');
   res.setHeader('Access-Control-Max-Age', '86400');
 
   const requestLimit = getBodyLimit(new URL(req.url || '/', 'http://localhost').pathname || '/');
@@ -2084,6 +2085,10 @@ const server = http.createServer(async (req, res) => {
   if (pathname.startsWith('/api/patient-assessment')) {
     if (await handlePatientAssessmentRoutes(req, res, pathname, null)) return;
   }
+  if (pathname.startsWith('/api/online-consultation/')) {
+    const handledPublicOnlineConsultation = await handleOnlineConsultationRoutes(req, res, { authUser: null });
+    if (handledPublicOnlineConsultation !== false) return;
+  }
 
   // Strict Authentication Enforcement for All Protected CRM Routes (Deny by default)
   let authUser = null;
@@ -2149,6 +2154,8 @@ const server = http.createServer(async (req, res) => {
   if (await handleStaffRoutes(req, res, pathname, authUser, { CANONICAL_USERS, DELETED_USER_IDS, IS_TEST_ENV })) return;
 
   // 0. Appointment Booking & Room Scheduling Module
+  const handledOnlineConsultation = await handleOnlineConsultationRoutes(req, res, { authUser });
+  if (handledOnlineConsultation !== false) return;
   const handledAppointmentRoute = await handleAppointmentRoutes(req, res, pathname, authUser);
   if (handledAppointmentRoute !== false) {
     return;

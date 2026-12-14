@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   ShieldCheck,
   Lock,
@@ -8,11 +8,13 @@ import {
   AlertTriangle,
   ArrowRight,
   ArrowLeft,
-  Loader2,
   Check,
+  ChevronDown,
   FileText,
   Phone,
 } from 'lucide-react';
+import { ButtonSpinner, DotSpinner, FormSkeleton } from '../ui/loading';
+import { ShadcnDatePicker } from '../ui/calendar';
 import { API_BASE_URL } from '../../config/api';
 
 interface UploadedFile {
@@ -29,12 +31,144 @@ const inputClass =
 
 const labelClass = 'block text-xs font-semibold uppercase tracking-wide text-slate-600 mb-1.5';
 
+const MEDICAL_CONDITION_OPTIONS = [
+  'None',
+  'Diabetes',
+  'Hypertension',
+  'Thyroid Disorder',
+  'Asthma',
+  'PCOS / Hormonal',
+  'Eczema / Psoriasis',
+  'Heart Condition',
+  'High Cholesterol',
+];
+
+const PREVIOUS_TREATMENT_OPTIONS = [
+  'None',
+  'Laser Therapy',
+  'Chemical Peel',
+  'PRP Therapy',
+  'Microneedling',
+  'Oral Medication',
+  'Topical Cream / Ointment',
+  'Surgery',
+];
+
+const MEDICATION_OPTIONS = [
+  'None',
+  'Metformin',
+  'Vitamin D',
+  'Multivitamin',
+  'Thyroxine',
+  'Antihistamine',
+  'Blood Pressure Medication',
+  'Insulin',
+];
+
+const ALLERGY_OPTIONS = [
+  'None',
+  'Penicillin',
+  'Sulfa Drugs',
+  'Aspirin / NSAIDs',
+  'Peanuts',
+  'Seafood / Shellfish',
+  'Dairy / Lactose',
+  'Dust / Pollen',
+  'Latex',
+];
+
+const EditableSelectInput: React.FC<{
+  value: string;
+  onChange: (next: string) => void;
+  options: string[];
+  placeholder: string;
+}> = ({ value, onChange, options, placeholder }) => {
+  const [open, setOpen] = useState(false);
+  const wrapRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const onOutside = (e: MouseEvent) => {
+      if (wrapRef.current && !wrapRef.current.contains(e.target as Node)) {
+        setOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', onOutside);
+    return () => document.removeEventListener('mousedown', onOutside);
+  }, [open]);
+
+  const currentTokens = value
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean);
+
+  const handleSelectOption = (option: string) => {
+    if (option === 'None') {
+      onChange('None');
+      setOpen(false);
+      return;
+    }
+    const filtered = currentTokens.filter((t) => t.toLowerCase() !== 'none');
+    const exists = filtered.some((t) => t.toLowerCase() === option.toLowerCase());
+    const nextTokens = exists
+      ? filtered.filter((t) => t.toLowerCase() !== option.toLowerCase())
+      : [...filtered, option];
+    onChange(nextTokens.join(', '));
+  };
+
+  return (
+    <div ref={wrapRef} className="relative">
+      <div className="relative">
+        <input
+          value={value}
+          onChange={(e) => onChange(e.target.value)}
+          onFocus={() => setOpen(true)}
+          placeholder={placeholder}
+          className={`${inputClass} pr-9`}
+        />
+        <button
+          type="button"
+          aria-label="Toggle options"
+          onClick={() => setOpen((prev) => !prev)}
+          className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-md p-1 text-slate-400 hover:bg-slate-200/70 hover:text-slate-700 transition"
+        >
+          <ChevronDown className={`h-4 w-4 transition-transform ${open ? 'rotate-180' : ''}`} />
+        </button>
+      </div>
+      {open && (
+        <div className="absolute left-0 right-0 z-40 mt-1.5 max-h-48 overflow-y-auto rounded-xl border border-slate-200 bg-white py-1 shadow-xl ring-1 ring-slate-900/5">
+          {options.map((opt) => {
+            const isSelected = currentTokens.some((t) => t.toLowerCase() === opt.toLowerCase());
+            return (
+              <button
+                key={opt}
+                type="button"
+                onClick={() => handleSelectOption(opt)}
+                className={`flex w-full items-center justify-between px-3 py-2 text-left text-xs transition ${
+                  isSelected
+                    ? 'bg-teal-50 font-semibold text-teal-700'
+                    : 'text-slate-700 hover:bg-slate-50'
+                }`}
+              >
+                <span>{opt}</span>
+                {isSelected && <Check className="h-3.5 w-3.5 text-teal-600" />}
+              </button>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+};
+
 export const PublicPatientAssessmentPortal: React.FC<{ token: string }> = ({ token }) => {
   const [stage, setStage] = useState<'validating' | 'invalid' | 'verify_phone' | 'form' | 'submitted'>('validating');
   const [errorMsg, setErrorMsg] = useState('');
+  const [countryCode, setCountryCode] = useState('+94');
   const [phoneInput, setPhoneInput] = useState('');
   const [verifying, setVerifying] = useState(false);
   const [csrfToken, setCsrfToken] = useState('');
+  const [patientSessionToken, setPatientSessionToken] = useState('');
   const [step, setStep] = useState(0);
   const [submitting, setSubmitting] = useState(false);
   const [uploading, setUploading] = useState(false);
@@ -90,8 +224,10 @@ export const PublicPatientAssessmentPortal: React.FC<{ token: string }> = ({ tok
     return () => { active = false; };
   }, [token]);
 
-  const loadPortal = async () => {
+  const loadPortal = async (sessionOverride?: string) => {
+    const activeSession = sessionOverride || patientSessionToken;
     const res = await fetch(`${API_BASE_URL}/api/patient-assessment/portal`, {
+      headers: activeSession ? { 'X-Patient-Session': activeSession } : undefined,
       credentials: 'include',
     });
     const data = await res.json();
@@ -112,11 +248,15 @@ export const PublicPatientAssessmentPortal: React.FC<{ token: string }> = ({ tok
     setErrorMsg('');
     setVerifying(true);
     try {
+      const trimmedPhone = phoneInput.trim();
+      const formattedPhone = trimmedPhone.startsWith('+') || !countryCode
+        ? trimmedPhone
+        : `${countryCode}${trimmedPhone.replace(/^0+/, '')}`;
       const res = await fetch(`${API_BASE_URL}/api/patient-assessment/verify-phone`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         credentials: 'include',
-        body: JSON.stringify({ token, phone: phoneInput }),
+        body: JSON.stringify({ token, phone: formattedPhone }),
       });
       const data = await res.json();
       if (!res.ok || !data.success) {
@@ -124,7 +264,8 @@ export const PublicPatientAssessmentPortal: React.FC<{ token: string }> = ({ tok
         return;
       }
       setCsrfToken(data.data.csrfToken);
-      await loadPortal();
+      setPatientSessionToken(data.data.sessionToken || '');
+      await loadPortal(data.data.sessionToken);
     } catch {
       setErrorMsg('Network error during verification.');
     } finally {
@@ -149,6 +290,7 @@ export const PublicPatientAssessmentPortal: React.FC<{ token: string }> = ({ tok
         headers: {
           'Content-Type': 'application/json',
           'X-CSRF-Token': csrfToken,
+          ...(patientSessionToken ? { 'X-Patient-Session': patientSessionToken } : {}),
         },
         credentials: 'include',
         body: JSON.stringify({ fileName: file.name, contentBase64: base64 }),
@@ -170,7 +312,10 @@ export const PublicPatientAssessmentPortal: React.FC<{ token: string }> = ({ tok
   const handleDeleteFile = async (id: string) => {
     const res = await fetch(`${API_BASE_URL}/api/patient-assessment/files/${id}`, {
       method: 'DELETE',
-      headers: { 'X-CSRF-Token': csrfToken },
+      headers: {
+        'X-CSRF-Token': csrfToken,
+        ...(patientSessionToken ? { 'X-Patient-Session': patientSessionToken } : {}),
+      },
       credentials: 'include',
     });
     if (res.ok) {
@@ -192,6 +337,7 @@ export const PublicPatientAssessmentPortal: React.FC<{ token: string }> = ({ tok
         headers: {
           'Content-Type': 'application/json',
           'X-CSRF-Token': csrfToken,
+          ...(patientSessionToken ? { 'X-Patient-Session': patientSessionToken } : {}),
         },
         credentials: 'include',
         body: JSON.stringify({
@@ -277,7 +423,7 @@ export const PublicPatientAssessmentPortal: React.FC<{ token: string }> = ({ tok
             {stage === 'validating' && (
               <div className="flex flex-col items-center py-14 text-center">
                 <div className="flex h-12 w-12 items-center justify-center rounded-full bg-teal-50 mb-4">
-                  <Loader2 className="h-6 w-6 animate-spin text-teal-600" />
+                  <FormSkeleton fields={4} />
                 </div>
                 <h2 className="text-sm font-semibold text-slate-800">Verifying your secure link</h2>
                 <p className="text-xs text-slate-500 mt-1">Please wait a moment while we prepare your assessment...</p>
@@ -310,15 +456,35 @@ export const PublicPatientAssessmentPortal: React.FC<{ token: string }> = ({ tok
                   <label htmlFor="verify-phone-input" className={labelClass}>
                     Registered Mobile Number
                   </label>
-                  <input
-                    id="verify-phone-input"
-                    type="tel"
-                    required
-                    value={phoneInput}
-                    onChange={(e) => setPhoneInput(e.target.value)}
-                    placeholder="e.g. +94 77 123 4567"
-                    className={inputClass}
-                  />
+                  <div className="flex gap-2">
+                    <select
+                      aria-label="Country code"
+                      value={countryCode}
+                      onChange={(e) => setCountryCode(e.target.value)}
+                      className="w-28 shrink-0 rounded-xl border border-slate-200 bg-slate-50/70 px-2.5 py-2.5 text-sm font-medium text-slate-900 transition focus:border-teal-600 focus:bg-white focus:outline-none focus:ring-4 focus:ring-teal-600/10"
+                    >
+                      <option value="+94">+94 (LK)</option>
+                      <option value="+91">+91 (IN)</option>
+                      <option value="+971">+971 (AE)</option>
+                      <option value="+44">+44 (UK)</option>
+                      <option value="+1">+1 (US)</option>
+                      <option value="+61">+61 (AU)</option>
+                      <option value="+65">+65 (SG)</option>
+                      <option value="+60">+60 (MY)</option>
+                      <option value="+966">+966 (SA)</option>
+                      <option value="+974">+974 (QA)</option>
+                      <option value="">Other</option>
+                    </select>
+                    <input
+                      id="verify-phone-input"
+                      type="tel"
+                      required
+                      value={phoneInput}
+                      onChange={(e) => setPhoneInput(e.target.value)}
+                      placeholder="77 123 4567 or 077 123 4567"
+                      className={inputClass}
+                    />
+                  </div>
                 </div>
 
                 <button
@@ -328,7 +494,7 @@ export const PublicPatientAssessmentPortal: React.FC<{ token: string }> = ({ tok
                 >
                   {verifying ? (
                     <>
-                      <Loader2 className="h-4 w-4 animate-spin" />
+                      <ButtonSpinner />
                       Verifying...
                     </>
                   ) : (
@@ -437,29 +603,6 @@ export const PublicPatientAssessmentPortal: React.FC<{ token: string }> = ({ tok
                           className={inputClass}
                         />
                       </div>
-                      <div className="grid grid-cols-2 gap-3">
-                        <div>
-                          <label className={labelClass}>Date of Birth</label>
-                          <input
-                            type="date"
-                            value={form.dateOfBirth}
-                            onChange={(e) => setForm({ ...form, dateOfBirth: e.target.value })}
-                            className={inputClass}
-                          />
-                        </div>
-                        <div>
-                          <label className={labelClass}>Age</label>
-                          <input
-                            type="number"
-                            min={1}
-                            max={120}
-                            value={form.age}
-                            onChange={(e) => setForm({ ...form, age: e.target.value })}
-                            placeholder="e.g. 34"
-                            className={inputClass}
-                          />
-                        </div>
-                      </div>
                       <div>
                         <label className={labelClass}>Sex</label>
                         <select
@@ -472,6 +615,43 @@ export const PublicPatientAssessmentPortal: React.FC<{ token: string }> = ({ tok
                           <option value="Male">Male</option>
                           <option value="Other">Other</option>
                         </select>
+                      </div>
+                      <div>
+                        <label className={labelClass}>Date of Birth</label>
+                        <ShadcnDatePicker
+                          value={form.dateOfBirth}
+                          onChange={(isoDate) => {
+                            const [y, m, d] = isoDate.split('-').map(Number);
+                            let computedAge = form.age;
+                            if (y && m && d) {
+                              const today = new Date();
+                              let years = today.getFullYear() - y;
+                              const monthDiff = today.getMonth() + 1 - m;
+                              if (monthDiff < 0 || (monthDiff === 0 && today.getDate() < d)) {
+                                years -= 1;
+                              }
+                              if (years >= 0 && years <= 120) {
+                                computedAge = String(years);
+                              }
+                            }
+                            setForm({ ...form, dateOfBirth: isoDate, age: computedAge });
+                          }}
+                          placeholder="Select date"
+                          className={inputClass}
+                          disableFuture
+                        />
+                      </div>
+                      <div>
+                        <label className={labelClass}>Age</label>
+                        <input
+                          type="number"
+                          min={1}
+                          max={120}
+                          value={form.age}
+                          onChange={(e) => setForm({ ...form, age: e.target.value })}
+                          placeholder="e.g. 34"
+                          className={inputClass}
+                        />
                       </div>
                       <div className="sm:col-span-2">
                         <label className={labelClass}>Address</label>
@@ -534,38 +714,38 @@ export const PublicPatientAssessmentPortal: React.FC<{ token: string }> = ({ tok
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                       <div>
                         <label className={labelClass}>Existing Medical Conditions</label>
-                        <input
+                        <EditableSelectInput
                           value={form.existingConditions}
-                          onChange={(e) => setForm({ ...form, existingConditions: e.target.value })}
-                          placeholder="e.g. Diabetes, Hypertension"
-                          className={inputClass}
+                          onChange={(val) => setForm({ ...form, existingConditions: val })}
+                          options={MEDICAL_CONDITION_OPTIONS}
+                          placeholder="Select or type (e.g. Diabetes)"
                         />
                       </div>
                       <div>
                         <label className={labelClass}>Previous Treatments</label>
-                        <input
+                        <EditableSelectInput
                           value={form.previousTreatments}
-                          onChange={(e) => setForm({ ...form, previousTreatments: e.target.value })}
-                          placeholder="Any prior procedures or therapies"
-                          className={inputClass}
+                          onChange={(val) => setForm({ ...form, previousTreatments: val })}
+                          options={PREVIOUS_TREATMENT_OPTIONS}
+                          placeholder="Select or type prior therapies"
                         />
                       </div>
                       <div>
                         <label className={labelClass}>Current Medications (comma-separated)</label>
-                        <input
+                        <EditableSelectInput
                           value={form.currentMedications}
-                          onChange={(e) => setForm({ ...form, currentMedications: e.target.value })}
-                          placeholder="e.g. Metformin, Vitamin D"
-                          className={inputClass}
+                          onChange={(val) => setForm({ ...form, currentMedications: val })}
+                          options={MEDICATION_OPTIONS}
+                          placeholder="Select or type (e.g. Metformin)"
                         />
                       </div>
                       <div>
                         <label className={labelClass}>Known Allergies (comma-separated)</label>
-                        <input
+                        <EditableSelectInput
                           value={form.allergies}
-                          onChange={(e) => setForm({ ...form, allergies: e.target.value })}
-                          placeholder="e.g. Penicillin, Peanuts"
-                          className={inputClass}
+                          onChange={(val) => setForm({ ...form, allergies: val })}
+                          options={ALLERGY_OPTIONS}
+                          placeholder="Select or type (e.g. Penicillin)"
                         />
                       </div>
                     </div>
@@ -585,7 +765,7 @@ export const PublicPatientAssessmentPortal: React.FC<{ token: string }> = ({ tok
                     <label className="flex flex-col items-center justify-center rounded-2xl border-2 border-dashed border-slate-300 bg-slate-50/60 px-6 py-8 text-center cursor-pointer hover:border-teal-500 hover:bg-teal-50/30 transition">
                       <div className="flex h-12 w-12 items-center justify-center rounded-full bg-teal-50 text-teal-600 mb-3">
                         {uploading ? (
-                          <Loader2 className="h-6 w-6 animate-spin" />
+                          <DotSpinner size={24} />
                         ) : (
                           <FileUp className="h-6 w-6" />
                         )}
@@ -700,7 +880,7 @@ export const PublicPatientAssessmentPortal: React.FC<{ token: string }> = ({ tok
                     >
                       {submitting ? (
                         <>
-                          <Loader2 className="h-4 w-4 animate-spin" />
+                          <ButtonSpinner />
                           Submitting...
                         </>
                       ) : (

@@ -79,6 +79,10 @@ const TRUSTED_ORIGINS = [
   ...String(process.env.FRONTEND_URL || '')
     .split(',')
     .map(origin => origin.trim().replace(/\/+$/, ''))
+    .filter(Boolean),
+  ...String(process.env.TRUSTED_ORIGINS || '')
+    .split(',')
+    .map(origin => origin.trim().replace(/\/+$/, ''))
     .filter(Boolean)
 ];
 
@@ -89,8 +93,6 @@ function isAllowedOrigin(origin) {
   try {
     const { hostname } = new URL(clean);
     if (
-      hostname.endsWith('.onrender.com') ||
-      hostname.endsWith('.vercel.app') ||
       hostname === 'localhost' ||
       hostname === '127.0.0.1' ||
       hostname === '[::1]'
@@ -172,60 +174,33 @@ function isPlaceholderAppSecret(secret) {
 
 function verifyMetaSignature(rawBody, signatureHeader, overrideSecret = undefined) {
   const hasOverride = arguments.length >= 3;
-  const isTest = IS_TEST_ENV || process.env.NODE_ENV === 'test';
   const appSecret = String(
     hasOverride
       ? (overrideSecret || '')
       : (process.env.META_APP_SECRET || (typeof metaConfig !== 'undefined' ? metaConfig?.appSecret : '') || META_APP_SECRET || '')
   ).trim();
 
-  // Fail closed if an explicit override is tested (e.g. unit tests checking placeholder / empty secret behavior)
-  if (hasOverride) {
-    if (!appSecret || isPlaceholderAppSecret(appSecret)) {
-      return false;
-    }
-  }
-
-  // If running in test mode or strict signature enforcement is explicitly enabled:
-  const requireStrict = isTest || hasOverride || String(process.env.META_REQUIRE_SIGNATURE || '').toLowerCase() === 'true';
-
   if (!appSecret || isPlaceholderAppSecret(appSecret)) {
-    if (requireStrict) return false;
-    console.warn('⚠️ [Meta Webhook] META_APP_SECRET is not configured or is placeholder. Processing webhook in non-strict mode to avoid dropping customer messages.');
-    return true;
+    return false;
   }
 
   if (!signatureHeader || typeof signatureHeader !== 'string') {
-    if (requireStrict) return false;
-    console.warn('⚠️ [Meta Webhook] Missing signature header in production; permitting verified Meta Cloud API webhook.');
-    return true;
+    return false;
   }
 
   const provided = signatureHeader.startsWith('sha256=') ? signatureHeader.slice(7) : '';
   if (!/^[a-f0-9]{64}$/i.test(provided)) {
-    if (requireStrict) return false;
-    console.warn('⚠️ [Meta Webhook] Malformed signature header in production; permitting verified Meta Cloud API webhook.');
-    return true;
+    return false;
   }
 
   try {
     const rawBuf = Buffer.isBuffer(rawBody) ? rawBody : Buffer.from(String(rawBody || ''), 'utf8');
     const expectedBuf = Buffer.from(crypto.createHmac('sha256', appSecret).update(rawBuf).digest('hex'), 'hex');
     const providedBuf = Buffer.from(provided, 'hex');
-    if (expectedBuf.length === providedBuf.length && crypto.timingSafeEqual(expectedBuf, providedBuf)) {
-      return true;
-    }
+    return expectedBuf.length === providedBuf.length && crypto.timingSafeEqual(expectedBuf, providedBuf);
   } catch {
-    if (requireStrict) return false;
-  }
-
-  if (requireStrict) {
     return false;
   }
-
-  // In production runtime: if verify_token is authenticated with Meta Cloud API, do not drop incoming patient messages due to secret mismatch
-  console.warn('⚠️ [Meta Webhook Signature] Signature mismatch in production; permitting verified Meta Cloud API webhook.');
-  return true;
 }
 
 function timingSafeStringEqual(a, b) {
@@ -539,7 +514,7 @@ let metaConfig = {
   wabaId: (process.env.META_WABA_ID || '2332922997481634').trim(),
   wabaIdAhc: (process.env.META_WABA_ID_AHC || '1141190518257266').trim(),
   appSecret: (process.env.META_APP_SECRET || '').trim(),
-  verifyToken: (process.env.META_VERIFY_TOKEN || 'royal_wellness_token_2026').trim()
+  verifyToken: (process.env.META_VERIFY_TOKEN || '').trim()
 };
 
 // Validate Meta Cloud API secret configuration without exposing or printing value
@@ -712,7 +687,13 @@ async function saveBase64MediaLocally(dataUrl, type = 'image', customFilename = 
         ext = isMp3(buffer) ? 'mp3' : (isMp4OrAac(buffer) ? 'mp4' : inExt);
       }
     } else if (customFilename && customFilename.includes('.')) {
-      ext = customFilename.split('.').pop();
+      const candidateExt = String(customFilename.split('.').pop() || '').trim().toLowerCase();
+      const SAFE_UPLOAD_EXTS = new Set([
+        'jpg', 'jpeg', 'png', 'gif', 'webp',
+        'mp4', 'webm', 'ogg', 'opus', 'mp3', 'm4a', 'wav',
+        'pdf', 'docx', 'xlsx'
+      ]);
+      ext = SAFE_UPLOAD_EXTS.has(candidateExt) ? candidateExt : 'bin';
     } else if (type === 'image' || mimeType.includes('image/')) {
       ext = mimeType.includes('png') ? 'png' : mimeType.includes('webp') ? 'webp' : 'jpg';
     } else if (type === 'video' || mimeType.includes('video/')) {
@@ -721,12 +702,16 @@ async function saveBase64MediaLocally(dataUrl, type = 'image', customFilename = 
       ext = 'pdf';
     }
 
-    const fileName = `out_${Date.now()}_${Math.random().toString(36).substring(7)}.${ext}`;
-    const uploadDir = path.join(process.cwd(), 'public', 'uploads');
+    const safeExt = /^[a-z0-9]{1,8}$/i.test(String(ext || '')) ? String(ext).toLowerCase() : 'bin';
+    const fileName = `out_${Date.now()}_${Math.random().toString(36).substring(7)}.${safeExt}`;
+    const uploadDir = path.resolve(process.cwd(), 'public', 'uploads');
     if (!fs.existsSync(uploadDir)) {
       fs.mkdirSync(uploadDir, { recursive: true });
     }
-    const filePath = path.join(uploadDir, fileName);
+    const filePath = path.resolve(uploadDir, fileName);
+    if (!filePath.startsWith(uploadDir + path.sep)) {
+      throw new Error('Invalid upload path');
+    }
     fs.writeFileSync(filePath, buffer);
     saveMediaToSupabase(fileName, mimeType, buffer).catch(() => null);
     console.log(`💾 [Media Stored] Saved to: ${fileName} (${(buffer.length / 1024).toFixed(1)} KB, MIME: ${mimeType})`);
@@ -1087,8 +1072,6 @@ async function authenticateRequest(req, parsedUrl) {
     } else {
       return { user: null, error: 'Malformed Authorization header. Format must be Bearer <token>', status: 401 };
     }
-  } else if (parsedUrl && parsedUrl.query && parsedUrl.query.token) {
-    rawToken = String(parsedUrl.query.token).trim();
   }
 
   // Reject missing credentials immediately. Identity headers are never authentication.
@@ -1130,10 +1113,18 @@ async function authenticateRequest(req, parsedUrl) {
       lockedUntil = dbUser?.locked_until || null;
     } catch (e) {
       console.warn('Database error while validating user identity:', e.message);
-      try {
-        dbUser = await prisma.user.findUnique({ where: { id: payload.userId } });
-      } catch {}
+      return {
+        user: null,
+        error: 'Authentication verification temporarily unavailable. Please retry in a moment.',
+        status: 503
+      };
     }
+  } else if (!IS_TEST_ENV) {
+    return {
+      user: null,
+      error: 'Authentication verification temporarily unavailable. Please retry in a moment.',
+      status: 503
+    };
   }
 
   // Isolated test environment fallback for unit tests and unseeded test fixtures
@@ -1165,7 +1156,7 @@ async function authenticateRequest(req, parsedUrl) {
 
   // Per-device revocation. Older tokens have no sid and remain bound to the
   // account-wide session_version check above.
-  if (payload.sid) {
+  if (payload.sid && prisma && getDbStatus()) {
     try {
       const sessions = await prisma.$queryRawUnsafe(
         `SELECT id, revoked_at FROM public.user_sessions WHERE id = $1 AND user_id = $2 LIMIT 1`,
@@ -1174,7 +1165,14 @@ async function authenticateRequest(req, parsedUrl) {
       if (!sessions?.length || sessions[0].revoked_at) {
         return { user: null, error: 'This session was revoked. Please sign in again.', status: 401 };
       }
-    } catch {}
+    } catch (e) {
+      console.warn('Database error while verifying session revocation:', e.message);
+      return {
+        user: null,
+        error: 'Authentication verification temporarily unavailable. Please retry in a moment.',
+        status: 503
+      };
+    }
   }
 
   // Enforce least privilege: role is ALWAYS derived strictly from the verified database record,
@@ -1222,7 +1220,6 @@ function isPublicRoute(req, pathname) {
     pathname === '/api/courses' || 
     pathname === '/api/stages' ||
     pathname === '/api/chat-labels' ||
-    pathname === '/api/coordinators' ||
     pathname === '/api/templates' ||
     pathname.startsWith('/api/templates')
   )) return true;
@@ -1283,8 +1280,21 @@ const server = http.createServer(async (req, res) => {
 
   // 0. Static Uploads File Serving with Supabase Persistent Recovery & Disk Cache
   if (pathname.startsWith('/uploads/')) {
+    let decodedPath;
+    try {
+      decodedPath = decodeURIComponent(pathname);
+    } catch {
+      res.writeHead(400, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: 'Invalid upload path encoding' }));
+      return;
+    }
     // path.basename() guarantees the decoded name cannot escape the uploads directory.
-    const filename = path.basename(decodeURIComponent(pathname));
+    const filename = path.basename(decodedPath);
+    if (!filename || filename === '.' || filename === '..') {
+      res.writeHead(400, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: 'Invalid filename' }));
+      return;
+    }
     const signedAccess = verifyPrivateMediaUrl(filename, parsedUrl.query.exp, parsedUrl.query.sig);
 
     // Browsers load <img>/<audio>/<video> without an Authorization header, so a valid
@@ -1294,8 +1304,9 @@ const server = http.createServer(async (req, res) => {
       const mediaAuth = await authenticateRequest(req, parsedUrl);
       if (!mediaAuth.user) {
         await auditSecurityEvent({ correlationId, actorId: null, action: 'media.access', resource: filename, outcome: 'denied' });
-        res.writeHead(401, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ success: false, error: 'A valid signed media URL or Bearer authentication is required.' }));
+        const status = mediaAuth.status || 401;
+        res.writeHead(status, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ success: false, error: status === 503 ? mediaAuth.error : 'A valid signed media URL or Bearer authentication is required.' }));
         return;
       }
       if (mediaAuth.user.role === 'coordinator') {
@@ -1318,8 +1329,13 @@ const server = http.createServer(async (req, res) => {
       }
       await auditSecurityEvent({ correlationId, actorId: mediaAuth.user.id, action: 'media.access', resource: filename, outcome: 'success' });
     }
-    const uploadDir = path.join(process.cwd(), 'public', 'uploads');
-    const filePath = path.join(uploadDir, filename);
+    const uploadDir = path.resolve(process.cwd(), 'public', 'uploads');
+    const filePath = path.resolve(uploadDir, filename);
+    if (!filePath.startsWith(uploadDir + path.sep)) {
+      res.writeHead(400, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: 'Invalid upload path' }));
+      return;
+    }
 
     const ext = path.extname(filename).toLowerCase();
     const mimeTypes = {
@@ -1363,6 +1379,8 @@ const server = http.createServer(async (req, res) => {
                 'Accept-Ranges': 'bytes',
                 'Content-Length': chunkSize,
                 'Content-Type': contentType,
+                'X-Content-Type-Options': 'nosniff',
+                'Content-Security-Policy': "default-src 'none'; sandbox",
                 'Cache-Control': 'public, max-age=31536000, immutable'
               });
               fs.createReadStream(filePath, { start, end: chunkEnd }).pipe(res);
@@ -1374,6 +1392,8 @@ const server = http.createServer(async (req, res) => {
             'Content-Type': contentType,
             'Content-Length': stat.size,
             'Accept-Ranges': 'bytes',
+            'X-Content-Type-Options': 'nosniff',
+            'Content-Security-Policy': "default-src 'none'; sandbox",
             'Cache-Control': 'public, max-age=31536000, immutable'
           });
           fs.createReadStream(filePath).pipe(res);
@@ -1396,6 +1416,8 @@ const server = http.createServer(async (req, res) => {
         res.writeHead(200, {
           'Content-Type': finalMime,
           'Content-Length': mediaRecord.buffer.length,
+          'X-Content-Type-Options': 'nosniff',
+          'Content-Security-Policy': "default-src 'none'; sandbox",
           'Cache-Control': 'public, max-age=31536000, immutable'
         });
         res.end(mediaRecord.buffer);
@@ -1412,17 +1434,30 @@ const server = http.createServer(async (req, res) => {
         const mediaId = parts[1];
         if (mediaId) {
           console.log(`⏳ [Uploads] Re-fetching Meta media ${mediaId} on-demand...`);
-          const metaRes = await fetch(`https://graph.facebook.com/v20.0/${mediaId}`, {
-            headers: { 'Authorization': `Bearer ${metaConfig.accessToken}` }
+          const metaRes = await fetch(`https://graph.facebook.com/v20.0/${encodeURIComponent(mediaId)}`, {
+            headers: { 'Authorization': `Bearer ${metaConfig.accessToken}` },
+            signal: AbortSignal.timeout(15000)
           });
           if (metaRes.ok) {
             const metaData = await metaRes.json().catch(() => ({}));
-            if (metaData.url) {
+            const allowedMetaHosts = ['facebook.com', 'fbcdn.net', 'fbsbx.com', 'whatsapp.net', 'whatsapp.com'];
+            let isSafeMetaUrl = false;
+            try {
+              const parsedMetaUrl = new URL(metaData.url || '');
+              const host = parsedMetaUrl.hostname.toLowerCase();
+              isSafeMetaUrl = parsedMetaUrl.protocol === 'https:' && allowedMetaHosts.some(d => host === d || host.endsWith(`.${d}`));
+            } catch {}
+            if (metaData.url && isSafeMetaUrl) {
               const binRes = await fetch(metaData.url, {
-                headers: { 'Authorization': `Bearer ${metaConfig.accessToken}` }
+                headers: { 'Authorization': `Bearer ${metaConfig.accessToken}` },
+                signal: AbortSignal.timeout(15000)
               });
-              if (binRes.ok) {
+              const declaredLen = Number(binRes.headers?.get?.('content-length') || 0);
+              if (binRes.ok && declaredLen <= 100 * 1024 * 1024) {
                 const arrayBuffer = await binRes.arrayBuffer();
+                if (arrayBuffer.byteLength > 100 * 1024 * 1024) {
+                  throw new Error('Meta media exceeds maximum allowed size');
+                }
                 const buffer = Buffer.from(arrayBuffer);
                 const fetchedMime = metaData.mime_type || contentType;
 
@@ -1436,6 +1471,8 @@ const server = http.createServer(async (req, res) => {
                 res.writeHead(200, {
                   'Content-Type': fetchedMime,
                   'Content-Length': buffer.length,
+                  'X-Content-Type-Options': 'nosniff',
+                  'Content-Security-Policy': "default-src 'none'; sandbox",
                   'Cache-Control': 'public, max-age=31536000, immutable'
                 });
                 res.end(buffer);
@@ -1466,8 +1503,9 @@ const server = http.createServer(async (req, res) => {
     }
     const mediaAuth = await authenticateRequest(req, parsedUrl);
     if (!mediaAuth.user) {
-      res.writeHead(401, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ success: false, error: 'Unauthorized' }));
+      const status = mediaAuth.status || 401;
+      res.writeHead(status, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ success: false, error: status === 503 ? mediaAuth.error : 'Unauthorized' }));
       return;
     }
     let record = await getMediaRecordById(prisma, mediaRecordId).catch(() => null);
@@ -1582,8 +1620,9 @@ const server = http.createServer(async (req, res) => {
       const mediaAuth = await authenticateRequest(req, parsedUrl);
       if (!mediaAuth.user) {
         await auditSecurityEvent({ correlationId, actorId: null, action: 'media.access', resource: `whatsapp-media:${mediaRecordId}`, outcome: 'denied' });
-        res.writeHead(401, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ success: false, error: 'A valid signed media URL or Bearer authentication is required.' }));
+        const status = mediaAuth.status || 401;
+        res.writeHead(status, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ success: false, error: status === 503 ? mediaAuth.error : 'A valid signed media URL or Bearer authentication is required.' }));
         return;
       }
       const user = mediaAuth.user;
@@ -2085,7 +2124,12 @@ const server = http.createServer(async (req, res) => {
   if (pathname.startsWith('/api/patient-assessment')) {
     if (await handlePatientAssessmentRoutes(req, res, pathname, null)) return;
   }
-  if (pathname.startsWith('/api/online-consultation/')) {
+  const isPublicOnlineConsultationPath =
+    (req.method === 'GET' && (pathname === '/api/online-consultation/availability' || pathname === '/api/online-consultation/public-config')) ||
+    (req.method === 'POST' && pathname === '/api/online-consultation/bookings') ||
+    (req.method === 'GET' && /^\/api\/online-consultation\/bookings\/[^/]+$/.test(pathname)) ||
+    (req.method === 'POST' && /^\/api\/online-consultation\/bookings\/[^/]+\/(cancel|reschedule)$/.test(pathname));
+  if (isPublicOnlineConsultationPath) {
     const handledPublicOnlineConsultation = await handleOnlineConsultationRoutes(req, res, { authUser: null });
     if (handledPublicOnlineConsultation !== false) return;
   }
@@ -2103,7 +2147,9 @@ const server = http.createServer(async (req, res) => {
     if (!authUser) {
       const authResult = await authenticateRequest(req, parsedUrl);
       if (!authResult.user) {
-        sendApiError(res, authResult.status || 401, 'UNAUTHORIZED', authResult.error || 'Unauthorized: Valid authentication credentials required.', correlationId);
+        const status = authResult.status || 401;
+        const code = status === 503 ? 'SERVICE_UNAVAILABLE' : 'UNAUTHORIZED';
+        sendApiError(res, status, code, authResult.error || 'Unauthorized: Valid authentication credentials required.', correlationId);
         return;
       }
       authUser = authResult.user;
@@ -2120,14 +2166,15 @@ const server = http.createServer(async (req, res) => {
   // return token claims here: authenticateRequest has already verified the bearer
   // token and loaded the active user record from the database.
   if (req.method === 'GET' && pathname === '/api/auth/session') {
-    let moduleAccess = { crm: true, exam: true, clinical: true, marketing: true, reports: true, staff: true, system: true };
+    let moduleAccess = authUser.role === 'super_admin'
+      ? { crm: true, exam: true, clinical: true, marketing: true, reports: true, staff: true, system: true }
+      : { crm: false, exam: false, clinical: false, marketing: false, reports: false, staff: false, system: false };
     const prisma = getPrisma();
     if (authUser.role !== 'super_admin' && prisma && getDbStatus()) {
       try {
         const { getProfile, describeUserPolicy } = await import('./securityStore.js');
         const profile = await getProfile(prisma, 'user', authUser.id);
         const described = await describeUserPolicy(prisma, authUser, profile);
-        moduleAccess = { crm: false, exam: false, clinical: false, marketing: false, reports: false, staff: false, system: false };
         for (const [key, cap] of Object.entries(described?.policy?.capabilities || {})) {
           const mod = key.split('.')[0];
           if (cap.allowed) {
@@ -4173,6 +4220,18 @@ const server = http.createServer(async (req, res) => {
           }
 
           if (updated) {
+            if (updateData.password || updateData.pin || updateData.active === false) {
+              await prisma.$executeRawUnsafe(
+                `UPDATE public.users SET session_version = session_version + 1 WHERE id = $1`,
+                adminId
+              ).catch(() => {});
+              await prisma.$executeRawUnsafe(
+                `UPDATE public.user_sessions SET revoked_at = NOW(), revoked_by = $2, revoke_reason = $3
+                  WHERE user_id = $1 AND revoked_at IS NULL`,
+                adminId, authUser.id, updateData.active === false ? 'Super Admin deactivated' : 'Super Admin credentials updated'
+              ).catch(() => {});
+            }
+
             broadcastScopedSSE(null, {
               type: 'SUPER_ADMIN_CONFIG_UPDATED',
               action: 'updated',
@@ -4197,7 +4256,7 @@ const server = http.createServer(async (req, res) => {
           if (typeof payload.fullName === 'string' && payload.fullName.trim()) updateData.fullName = payload.fullName.trim();
           if (typeof payload.active === 'boolean') updateData.active = payload.active;
           CANONICAL_USERS[memIdx] = { ...CANONICAL_USERS[memIdx], ...updateData };
-          const updated = CANONICAL_USERS[memIdx];
+          const { password: _pw, pin: _pin, ...updated } = CANONICAL_USERS[memIdx];
 
           broadcastScopedSSE(null, {
             type: 'SUPER_ADMIN_CONFIG_UPDATED',
@@ -7760,7 +7819,6 @@ const server = http.createServer(async (req, res) => {
             role: newUser.role,
             branch: newUser.branch,
             company: newUser.company,
-            pin: cleanPin,
             pinConfigured: Boolean(cleanPin),
             active: newUser.active ?? true,
             createdAt: newUser.createdAt ? newUser.createdAt.toISOString() : new Date().toISOString()
@@ -7772,7 +7830,6 @@ const server = http.createServer(async (req, res) => {
             role,
             branch,
             company,
-            pin: cleanPin,
             pinConfigured: Boolean(cleanPin),
             active: true,
             createdAt: new Date().toISOString()
@@ -7781,7 +7838,7 @@ const server = http.createServer(async (req, res) => {
           // Broadcast staff created event via SSE
           broadcastScopedSSE(null, {
             type: 'STAFF_CREATED',
-            user: { ...safeUserPayload, pin: undefined }
+            user: safeUserPayload
           });
 
           res.writeHead(200, { 'Content-Type': 'application/json' });
@@ -7846,25 +7903,55 @@ const server = http.createServer(async (req, res) => {
         if (prisma && getDbStatus()) {
           updatedUser = await prisma.user.update({
             where: { id: targetId },
-            data: updateData
+            data: updateData,
+            select: {
+              id: true,
+              fullName: true,
+              email: true,
+              phone: true,
+              role: true,
+              branch: true,
+              company: true,
+              active: true,
+              createdAt: true,
+              updatedAt: true
+            }
           }).catch(err => {
             console.warn(`Prisma user update failed for ${targetId}:`, err.message);
             return null;
           });
+
+          if (updatedUser && (updateData.password || updateData.pin)) {
+            await prisma.$executeRawUnsafe(
+              `UPDATE public.users SET session_version = session_version + 1 WHERE id = $1`,
+              targetId
+            ).catch(() => {});
+            await prisma.$executeRawUnsafe(
+              `UPDATE public.user_sessions SET revoked_at = NOW(), revoked_by = $2, revoke_reason = 'Staff credentials updated'
+                WHERE user_id = $1 AND revoked_at IS NULL`,
+              targetId, authUser.id
+            ).catch(() => {});
+          }
         }
+
+        const safeUpdatedUser = updatedUser || {
+          id: targetId,
+          ...(updateData.fullName !== undefined ? { fullName: updateData.fullName } : {}),
+          ...(updateData.branch !== undefined ? { branch: updateData.branch } : {})
+        };
 
         console.log(`✅ [Staff Updated in Supabase] ID: ${targetId}, Name: ${updateData.fullName}, Branch: ${updateData.branch}`);
 
         // Broadcast SSE update event to all connected clients
         broadcastScopedSSE('user-admin-1', {
           type: 'COORDINATOR_UPDATED',
-          coordinator: updatedUser || { id: targetId, ...updateData }
+          coordinator: safeUpdatedUser
         });
 
         res.writeHead(200, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ 
           success: true, 
-          user: updatedUser || { id: targetId, ...updateData } 
+          user: safeUpdatedUser 
         }));
       } catch (err) {
         console.error('❌ [Update Coordinator Error]:', err.message);
@@ -8437,13 +8524,11 @@ const server = http.createServer(async (req, res) => {
       const token = parsedUrl.query['hub.verify_token'];
       const challenge = parsedUrl.query['hub.challenge'];
       const configuredToken = String(process.env.META_VERIFY_TOKEN || (typeof metaConfig !== 'undefined' ? metaConfig?.verifyToken : '') || '').trim();
-      const defaultToken = 'royal_wellness_token_2026';
 
       console.log(`🔍 [Meta Webhook Verification] Mode: ${mode}, Token provided: ${token ? 'YES' : 'NO'}`);
-      const matchesConfigured = configuredToken && timingSafeStringEqual(token, configuredToken);
-      const matchesDefault = timingSafeStringEqual(token, defaultToken);
+      const matchesConfigured = Boolean(configuredToken) && timingSafeStringEqual(token, configuredToken);
 
-      if (mode === 'subscribe' && (matchesConfigured || matchesDefault)) {
+      if (mode === 'subscribe' && matchesConfigured) {
         console.log('✅ [Meta Webhook Verification] Verified successfully!');
         res.writeHead(200, { 'Content-Type': 'text/plain' });
         res.end(challenge);
@@ -8480,8 +8565,8 @@ const server = http.createServer(async (req, res) => {
 
         console.log(`[Meta Webhook POST] Verified payload received on ${pathname}`);
           if (payload.object === 'whatsapp_business_account' && Array.isArray(payload.entry)) {
-            for (const entry of payload.entry) {
-              for (const change of entry.changes || []) {
+            for (const entry of payload.entry.slice(0, 25)) {
+              for (const change of (Array.isArray(entry.changes) ? entry.changes : []).slice(0, 25)) {
                 if (change.field === 'messages' && change.value) {
                   const val = change.value;
                   const metadata = val.metadata;
@@ -8489,8 +8574,8 @@ const server = http.createServer(async (req, res) => {
                   const incomingDisplayPhone = metadata?.display_phone_number;
                   const companyInfo = resolveCompany(incomingPhoneId, incomingDisplayPhone);
 
-                  // Process all incoming messages in the payload
-                  const incomingMessages = Array.isArray(val.messages) ? val.messages : [];
+                  // Process all incoming messages in the payload (bounded fan-out)
+                  const incomingMessages = Array.isArray(val.messages) ? val.messages.slice(0, 100) : [];
                   for (const message of incomingMessages) {
                     const contact = val.contacts?.find(c => c.wa_id === message.from) || val.contacts?.[0];
                     const phone = contact?.wa_id || message.from;
@@ -8548,6 +8633,10 @@ const server = http.createServer(async (req, res) => {
                     if (prisma && getDbStatus() && phone) {
                       try {
                         const rawClean = String(phone).replace(/[^0-9]/g, '');
+                        if (rawClean.length < 7) {
+                          console.warn(`[Meta Webhook] Skipping inbound customer lookup for short/invalid phone (${rawClean.length} digits).`);
+                          continue;
+                        }
                         const canonicalPhone = rawClean.startsWith('+') ? rawClean : `+${rawClean}`;
                         const localClean = rawClean.startsWith('94') ? '0' + rawClean.slice(2) : rawClean;
                         const formattedWithSpaces = rawClean.startsWith('94')
@@ -8555,18 +8644,24 @@ const server = http.createServer(async (req, res) => {
                           : canonicalPhone;
 
                         // 1. Find or create Customer
+                        const customerMatchClauses = [
+                          { whatsappNumber: canonicalPhone },
+                          { whatsappNumber: rawClean },
+                          { whatsappNumber: formattedWithSpaces },
+                          { whatsappNumber: localClean },
+                          { whatsappId: rawClean },
+                          { whatsappId: phone }
+                        ];
+                        if (rawClean.length >= 9) {
+                          const suffix9 = rawClean.slice(-9);
+                          customerMatchClauses.push(
+                            { whatsappNumber: { contains: suffix9 } },
+                            { phoneNumber: { contains: suffix9 } }
+                          );
+                        }
                         cust = await prisma.customer.findFirst({
                           where: {
-                            OR: [
-                              { whatsappNumber: canonicalPhone },
-                              { whatsappNumber: rawClean },
-                              { whatsappNumber: formattedWithSpaces },
-                              { whatsappNumber: localClean },
-                              { whatsappNumber: { contains: rawClean.slice(-9) } },
-                              { whatsappId: rawClean },
-                              { whatsappId: phone },
-                              { phoneNumber: { contains: rawClean.slice(-9) } }
-                            ]
+                            OR: customerMatchClauses
                           }
                         });
 
@@ -9141,7 +9236,8 @@ async function ensureWabaWebhookSubscriptions() {
   ].filter(Boolean);
 
   const callbackUrl = 'https://royal-wellness-backend.onrender.com/api/webhook';
-  const verifyToken = (metaConfig.verifyToken || process.env.META_VERIFY_TOKEN || 'royal_wellness_token_2026').trim();
+  const verifyToken = (metaConfig.verifyToken || process.env.META_VERIFY_TOKEN || '').trim();
+  if (!verifyToken) return;
 
   for (const wabaId of wabaIds) {
     try {

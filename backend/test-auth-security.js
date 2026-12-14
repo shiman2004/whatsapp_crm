@@ -131,13 +131,12 @@ assert.strictEqual(fakeUserRes.status, 401);
 assert(fakeUserRes.error.includes('does not exist'), 'Nonexistent user rejected');
 console.log('  ✅ 3.5 Token signed with non-existent user ID rejected with 401');
 
-// 3.6 Query Parameter Token Support (for SSE EventSource)
+// 3.6 Query Parameter Token (?token=) Rejected
 const queryAuthReq = { headers: {} };
 const queryRes = await authenticateRequest(queryAuthReq, { query: { token: adminToken } });
-assert(queryRes.user !== null, 'Valid token in query param must be authenticated');
-assert.strictEqual(queryRes.user.id, 'user-admin-1');
-assert.strictEqual(queryRes.user.role, 'super_admin');
-console.log('  ✅ 3.6 Query parameter token authenticated for SSE keep-alive stream');
+assert.strictEqual(queryRes.user, null, 'Query-string Bearer token must be rejected');
+assert.strictEqual(queryRes.status, 401);
+console.log('  ✅ 3.6 Query parameter ?token= rejected (401)');
 
 // -----------------------------------------------------------------------------
 // SECTION 4: Role Integrity: Client Headers & Role Spoofing Prevented

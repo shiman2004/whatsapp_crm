@@ -247,7 +247,16 @@ async function revokeUserSessions(prisma, userId, actorId, reason) {
 
 function inviteUrlFor(req, token) {
   const configured = String(process.env.FRONTEND_URL || '').split(',')[0].trim();
-  const origin = configured || (req.headers.origin && String(req.headers.origin).trim()) || 'http://localhost:5173';
+  let origin = configured;
+  if (!origin && req?.headers?.origin) {
+    try {
+      const parsed = new URL(String(req.headers.origin).trim());
+      if (['localhost', '127.0.0.1', '[::1]'].includes(parsed.hostname)) {
+        origin = parsed.origin;
+      }
+    } catch {}
+  }
+  origin = origin || 'http://localhost:5173';
   return `${origin.replace(/\/$/, '')}/#/accept-invitation?token=${encodeURIComponent(token)}`;
 }
 

@@ -82,8 +82,15 @@ export function isWebm(buffer) {
  * Convert any audio buffer (WebM, WAV, MP4, AAC, MP3) into WhatsApp-compliant OGG Opus asynchronously.
  * Fully non-blocking: does not freeze the Node.js event loop during FFmpeg encoding.
  */
+const MAX_AUDIO_INPUT_BYTES = 25 * 1024 * 1024;
+const FFMPEG_TIMEOUT_MS = 30000;
+
 export async function convertAudioToWhatsAppOggOpusAsync(inputBuffer, inputExt = 'webm') {
   if (!inputBuffer || inputBuffer.length === 0) {
+    return { success: false, buffer: inputBuffer, mimeType: 'audio/webm', isOggOpus: false };
+  }
+  if (inputBuffer.length > MAX_AUDIO_INPUT_BYTES) {
+    console.warn(`⚠️ [AudioConverter:Async] Audio input exceeds ${MAX_AUDIO_INPUT_BYTES} bytes limit.`);
     return { success: false, buffer: inputBuffer, mimeType: 'audio/webm', isOggOpus: false };
   }
 
@@ -119,7 +126,7 @@ export async function convertAudioToWhatsAppOggOpusAsync(inputBuffer, inputExt =
       '-ac', '1',
       '-f', 'ogg',
       tmpOut
-    ], { maxBuffer: 10 * 1024 * 1024 });
+    ], { maxBuffer: 10 * 1024 * 1024, timeout: FFMPEG_TIMEOUT_MS, killSignal: 'SIGKILL' });
 
     try {
       const converted = await fs.promises.readFile(tmpOut);
@@ -207,7 +214,7 @@ export function convertAudioToWhatsAppOggOpus(inputBuffer, inputExt = 'webm') {
       '-ac', '1',
       '-f', 'ogg',
       tmpOut
-    ], { stdio: 'pipe', maxBuffer: 10 * 1024 * 1024 });
+    ], { stdio: 'pipe', maxBuffer: 10 * 1024 * 1024, timeout: FFMPEG_TIMEOUT_MS, killSignal: 'SIGKILL' });
 
     if (fs.existsSync(tmpOut)) {
       const converted = fs.readFileSync(tmpOut);

@@ -6,7 +6,7 @@ const id = () => crypto.randomUUID();
 
 export async function processMarketingInboundMessage({ prisma, company, phone, text, messageId, receivedAt = new Date() }) {
   const digits = String(phone || '').replace(/\D/g, '');
-  if (!digits || !messageId) return null;
+  if (digits.length < 9 || !messageId) return null;
 
   const contact = await prisma.marketingContact.findFirst({
     where: { company, normalizedPhone: { contains: digits.slice(-9) } },

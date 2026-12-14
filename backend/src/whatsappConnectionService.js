@@ -569,7 +569,16 @@ export async function reconnectConnection(connectionId, user = null, broadcastFn
 
     // 3. Re-subscribe the WABA Webhook App to Meta Cloud API
     const callbackUrl = 'https://royal-wellness-backend.onrender.com/api/webhook';
-    const verifyToken = (process.env.META_VERIFY_TOKEN || 'royal_wellness_token_2026').trim();
+    const verifyToken = (process.env.META_VERIFY_TOKEN || '').trim();
+    if (!verifyToken) {
+      return {
+        success: false,
+        connectionStatus: 'ERROR',
+        message: 'META_VERIFY_TOKEN is not configured.',
+        reason: 'Missing webhook verification token in environment configuration.',
+        correctiveAction: 'Set META_VERIFY_TOKEN before re-subscribing the webhook.'
+      };
+    }
 
     const subRes = await fetch(`https://graph.facebook.com/v20.0/${connection.wabaId}/subscribed_apps`, {
       method: 'POST',

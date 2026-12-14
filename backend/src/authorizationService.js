@@ -48,7 +48,10 @@ export async function getActorCompanyMemberships(actorId, actorRole) {
   }
   const prisma = getPrisma();
   if (!prisma || !getDbStatus()) {
-    return ['RWC']; // Safe fallback for unmigrated test environments
+    if (process.env.NODE_ENV === 'test') {
+      return ['RWC']; // Pure-logic unit test fallback when no DB is attached
+    }
+    throw new AuthorizationError(503, 'AUTHZ_UNAVAILABLE', 'Authorization service temporarily unavailable.');
   }
 
   try {
@@ -56,13 +59,11 @@ export async function getActorCompanyMemberships(actorId, actorRole) {
       where: { userId: actorId, active: true },
       select: { company: true, isDefault: true },
     });
-    if (rows.length > 0) {
-      return rows.map(r => r.company);
-    }
+    return rows.map(r => String(r.company || '').toUpperCase()).filter(Boolean);
   } catch (err) {
     console.warn('[AuthService] Could not read company memberships:', err.message);
+    throw new AuthorizationError(503, 'AUTHZ_UNAVAILABLE', 'Authorization service temporarily unavailable.');
   }
-  return ['RWC'];
 }
 
 /**
@@ -73,7 +74,10 @@ export async function getActorCompanyMemberships(actorId, actorRole) {
 export async function resolveActorRoleInCompany(actor, targetCompany) {
   if (actor.role === 'super_admin') return 'super_admin';
   const prisma = getPrisma();
-  if (!prisma || !getDbStatus()) return actor.role;
+  if (!prisma || !getDbStatus()) {
+    if (process.env.NODE_ENV === 'test') return actor.role;
+    throw new AuthorizationError(503, 'AUTHZ_UNAVAILABLE', 'Authorization service temporarily unavailable.');
+  }
 
   try {
     const assignment = await prisma.userRoleAssignment.findFirst({
@@ -89,7 +93,10 @@ export async function resolveActorRoleInCompany(actor, targetCompany) {
       select: { roleKey: true },
     });
     if (assignment) return assignment.roleKey;
-  } catch {}
+  } catch (err) {
+    console.warn('[AuthService] Could not read role assignment:', err.message);
+    throw new AuthorizationError(503, 'AUTHZ_UNAVAILABLE', 'Authorization service temporarily unavailable.');
+  }
   return actor.role;
 }
 
@@ -98,7 +105,10 @@ export async function resolveActorRoleInCompany(actor, targetCompany) {
  */
 export async function resolveActorPermissionOverrides(actorId, targetCompany) {
   const prisma = getPrisma();
-  if (!prisma || !getDbStatus()) return {};
+  if (!prisma || !getDbStatus()) {
+    if (process.env.NODE_ENV === 'test') return {};
+    throw new AuthorizationError(503, 'AUTHZ_UNAVAILABLE', 'Authorization service temporarily unavailable.');
+  }
 
   const overrides = {};
   try {
@@ -114,13 +124,21 @@ export async function resolveActorPermissionOverrides(actorId, targetCompany) {
       select: { permissionKey: true, effect: true, scope: true, expiresAt: true },
     });
     for (const row of rows) {
+      const existing = overrides[row.permissionKey];
+      // Explicit deny always takes precedence over allow across ALL and company-specific overrides
+      if (existing && existing.effect === 'deny' && row.effect !== 'deny') {
+        continue;
+      }
       overrides[row.permissionKey] = {
         effect: row.effect,
         scope: row.scope,
         expiresAt: row.expiresAt,
       };
     }
-  } catch {}
+  } catch (err) {
+    console.warn('[AuthService] Could not read permission overrides:', err.message);
+    throw new AuthorizationError(503, 'AUTHZ_UNAVAILABLE', 'Authorization service temporarily unavailable.');
+  }
   return overrides;
 }
 
@@ -156,7 +174,7 @@ export async function authorize(actor, action, resource = null, context = {}) {
   const requestedCompany = (context.company || actor.company || 'RWC').toUpperCase();
   const allowedCompanies = await getActorCompanyMemberships(actor.id, actor.role);
 
-  if (requestedCompany !== 'ALL' && !allowedCompanies.includes(requestedCompany)) {
+  if (!allowedCompanies.includes(requestedCompany)) {
     return authResult(false, 'CROSS_COMPANY_FORBIDDEN', `You do not have active membership in ${requestedCompany}.`, {
       company: requestedCompany,
     });

@@ -153,7 +153,7 @@ function makeFetch(buffer, { sha256, declaredSize, failDownload = false } = {}) 
         ok: true,
         async json() {
           return {
-            url: 'https://cdn.example.test/media',
+            url: 'https://lookaside.fbsbx.com/whatsapp_business/attachments/?mid=123',
             sha256,
             mime_type: 'image/jpeg',
             file_size: buffer.length

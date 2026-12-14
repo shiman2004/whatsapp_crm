@@ -1,3 +1,4 @@
+import { ButtonSpinner, DotSpinner } from '../ui/loading';
 import React from 'react';
 import {
   MarketingContact,
@@ -22,7 +23,6 @@ import {
   Sparkles,
   Send,
   Plus,
-  Loader2,
   Info,
   User,
   Tag,
@@ -420,7 +420,7 @@ export const MarketingContactDrawer: React.FC<MarketingContactDrawerProps> = ({
           <div className="flex-1 overflow-y-auto p-6 space-y-5">
             {loading ? (
               <div className="p-16 text-center text-xs text-slate-400 flex items-center justify-center gap-2">
-                <Loader2 className="w-5 h-5 animate-spin text-teal-400" />
+                <ButtonSpinner />
                 <span>Loading contact record...</span>
               </div>
             ) : error ? (
@@ -548,7 +548,7 @@ export const MarketingContactDrawer: React.FC<MarketingContactDrawerProps> = ({
                             className="text-xs text-rose-400 hover:text-rose-300 font-semibold inline-flex items-center gap-1 disabled:opacity-50"
                             title="Permanently delete this marketing contact"
                           >
-                            {isDeleting ? <Loader2 className="w-3 h-3 animate-spin" /> : <Trash2 className="w-3 h-3" />}
+                            {isDeleting ? <ButtonSpinner /> : <Trash2 className="w-3 h-3" />}
                             Delete
                           </button>
                         )}
@@ -677,7 +677,7 @@ export const MarketingContactDrawer: React.FC<MarketingContactDrawerProps> = ({
                           disabled={submittingConsent}
                           className="px-3.5 py-1.5 rounded bg-teal-400 text-slate-950 text-xs font-bold hover:bg-teal-300 flex items-center gap-1.5"
                         >
-                          {submittingConsent && <Loader2 className="w-3 h-3 animate-spin" />}
+                          {submittingConsent && <ButtonSpinner />}
                           Record Consent Event
                         </button>
                       </div>
@@ -838,7 +838,7 @@ export const MarketingContactDrawer: React.FC<MarketingContactDrawerProps> = ({
                         disabled={submittingNote || !noteText.trim()}
                         className="px-3.5 py-1.5 rounded-lg bg-teal-400 text-slate-950 font-bold text-xs hover:bg-teal-300 disabled:opacity-50 flex items-center gap-1.5"
                       >
-                        {submittingNote ? <Loader2 className="w-3 h-3 animate-spin" /> : <Send className="w-3 h-3" />}
+                        {submittingNote ? <ButtonSpinner /> : <Send className="w-3 h-3" />}
                         Add Note
                       </button>
                     </div>

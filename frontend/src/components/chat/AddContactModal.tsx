@@ -1,3 +1,4 @@
+import { ButtonSpinner, DotSpinner } from '../ui/loading';
 import React, { useState } from 'react';
 import { 
   X, 
@@ -8,8 +9,7 @@ import {
   Globe, 
   MessageSquare, 
   Send, 
-  Check, 
-  Loader2,
+  Check,
   Users,
   Building2
 } from 'lucide-react';
@@ -463,7 +463,7 @@ export const AddContactModal: React.FC<AddContactModalProps> = ({ isOpen, onClos
             >
               {loading ? (
                 <>
-                  <Loader2 className="w-4 h-4 animate-spin" />
+                  <ButtonSpinner />
                   <span>Saving to Supabase...</span>
                 </>
               ) : (

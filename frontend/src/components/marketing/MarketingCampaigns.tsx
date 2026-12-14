@@ -1,6 +1,7 @@
 import React from 'react';
 import { MarketingCampaign } from './types';
-import { FileText, ShieldAlert, CheckCircle2, Plus, Sparkles, MessageSquare, Send, Loader2, Info } from 'lucide-react';
+import { FileText, ShieldAlert, CheckCircle2, Plus, Sparkles, MessageSquare, Send, Info } from 'lucide-react';
+import { ButtonSpinner, DotSpinner } from '../ui/loading';
 
 interface MarketingCampaignsProps {
   loading: boolean;
@@ -205,7 +206,7 @@ export const MarketingCampaigns: React.FC<MarketingCampaignsProps> = ({ loading,
 
         {fetching ? (
           <div className="p-8 text-center text-xs text-slate-400 flex items-center justify-center gap-2">
-            <Loader2 className="w-4 h-4 animate-spin text-teal-400" />
+            <ButtonSpinner />
             <span>Loading campaign drafts...</span>
           </div>
         ) : campaigns.length === 0 ? (
@@ -321,7 +322,7 @@ export const MarketingCampaigns: React.FC<MarketingCampaignsProps> = ({ loading,
                   disabled={submitting}
                   className="px-4 py-2 rounded-lg bg-teal-400 text-xs font-bold text-slate-950 hover:bg-teal-300 flex items-center gap-1.5"
                 >
-                  {submitting && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                  {submitting && <ButtonSpinner />}
                   Save Draft
                 </button>
               </div>

@@ -1,3 +1,4 @@
+import { ButtonSpinner, DotSpinner } from '../ui/loading';
 import React from 'react';
 import { MarketingContact, MarketingOfficer } from './types';
 import { LifecycleBadge, ConsentBadge } from './MarketingBadges';
@@ -23,7 +24,6 @@ import {
   Check,
   AlertCircle,
   X,
-  Loader2,
   AlertTriangle,
   Pencil,
   Trash2,
@@ -808,7 +808,7 @@ export const MarketingContacts: React.FC<MarketingContactsProps> = ({
               <tr>
                 <td colSpan={10} className="p-8 text-center text-slate-400">
                   <div className="flex items-center justify-center gap-2">
-                    <Loader2 className="w-4 h-4 animate-spin text-teal-400" />
+                    <ButtonSpinner />
                     <span>Loading marketing contacts...</span>
                   </div>
                 </td>
@@ -942,7 +942,7 @@ export const MarketingContacts: React.FC<MarketingContactsProps> = ({
                               title={isAssigned ? 'Reassign to another staff member' : 'Assign to staff member'}
                             >
                               {isRowAssigning ? (
-                                <Loader2 className="w-3 h-3 animate-spin text-teal-400" />
+                                <ButtonSpinner />
                               ) : isAssigned ? (
                                 <>
                                   <RotateCcw className="w-2.5 h-2.5 text-indigo-400" />
@@ -1366,7 +1366,7 @@ export const MarketingContacts: React.FC<MarketingContactsProps> = ({
               >
                 {reassignSubmitting ? (
                   <>
-                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    <ButtonSpinner />
                     <span>Reassigning...</span>
                   </>
                 ) : (
@@ -1451,7 +1451,7 @@ export const MarketingContacts: React.FC<MarketingContactsProps> = ({
                 onClick={handleConfirmDelete}
                 className="px-3.5 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold transition-all flex items-center gap-1.5 disabled:opacity-50"
               >
-                {isDeleting && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                {isDeleting && <ButtonSpinner />}
                 <span>Confirm Delete</span>
               </button>
             </div>
@@ -1487,7 +1487,7 @@ export const MarketingContacts: React.FC<MarketingContactsProps> = ({
             <div className="flex-1 overflow-y-auto space-y-3">
               {historyLoading ? (
                 <div className="p-10 text-center text-xs text-slate-400 flex items-center justify-center gap-2">
-                  <Loader2 className="w-4 h-4 animate-spin text-teal-400" />
+                  <ButtonSpinner />
                   <span>Loading assignment timeline...</span>
                 </div>
               ) : historyError ? (

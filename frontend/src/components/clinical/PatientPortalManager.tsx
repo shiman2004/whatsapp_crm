@@ -5,6 +5,8 @@ import {
 } from 'lucide-react';
 import { API_BASE_URL } from '../../config/api';
 import { useCrm } from '../../context/CrmContext';
+import { appointmentService } from '../../services/appointmentService';
+import type { PatientSearchResult } from '../../types';
 
 interface Invitation {
   id: string;
@@ -45,22 +47,15 @@ const INV_BADGE: Record<string, string> = {
 };
 
 export const PatientPortalManager: React.FC = () => {
-  const { getAuthToken, notify, leads, sendMessage, setSelectedLeadId: openLeadChat, setActiveNavTab } = useCrm();
+  const { currentUser, getAuthToken, notify, leads, sendMessage, setSelectedLeadId: openLeadChat, setActiveNavTab } = useCrm();
+  const isSuperAdmin = String(currentUser?.role || '').toLowerCase() === 'super_admin';
   const [invitations, setInvitations] = useState<Invitation[]>([]);
   const [submissions, setSubmissions] = useState<Submission[]>([]);
   const [loading, setLoading] = useState(false);
 
   // Invitation generator
   const [leadSearch, setLeadSearch] = useState('');
-  const [searchResults, setSearchResults] = useState<Array<{
-    customerId: string;
-    leadId: string | null;
-    displayName: string;
-    whatsappNumber: string;
-    phoneNumber: string;
-    company: string;
-    source: string;
-  }>>([]);
+  const [searchResults, setSearchResults] = useState<PatientSearchResult[]>([]);
   const [searchingClients, setSearchingClients] = useState(false);
   const [searchError, setSearchError] = useState<string | null>(null);
   const [patientName, setPatientName] = useState('');
@@ -123,26 +118,17 @@ export const PatientPortalManager: React.FC = () => {
       setSearchingClients(true);
       setSearchError(null);
       try {
-        const res = await fetch(
-          `${API_BASE_URL}/api/clinical/patient-clients/search?q=${encodeURIComponent(q)}&limit=12`,
-          { headers: authHeaders() }
-        );
-        const data = await res.json();
-        if (res.ok && data.success) {
-          setSearchResults(data.data || []);
-        } else {
-          setSearchResults([]);
-          setSearchError(data.error || 'Failed to search clients.');
-        }
+        const rows = await appointmentService.searchPatients(q);
+        setSearchResults(rows);
       } catch {
         setSearchResults([]);
         setSearchError('Network error while searching clients.');
       } finally {
         setSearchingClients(false);
       }
-    }, 250);
+    }, 200);
     return () => clearTimeout(timer);
-  }, [leadSearch, authHeaders]);
+  }, [leadSearch]);
 
   const handleGenerate = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -263,6 +249,18 @@ export const PatientPortalManager: React.FC = () => {
 
   const filteredSubmissions = submissions.filter((s) => statusFilter === 'ALL' || s.reviewStatus === statusFilter);
 
+  if (!isSuperAdmin) {
+    return (
+      <div className="rounded-2xl border border-rose-500/30 bg-rose-500/10 p-6 text-center space-y-2">
+        <ShieldAlert className="mx-auto h-8 w-8 text-rose-400" />
+        <h3 className="text-sm font-bold text-[#111B21] dark:text-[#E9EDEF]">Super Admin Access Required</h3>
+        <p className="text-xs text-[#667781] dark:text-[#8696A0]">
+          Only Super Admins can manage Patient Portals and Public Patient Assessment Portal invitations.
+        </p>
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-6">
       {/* Create Patient Assessment Invitation */}
@@ -299,12 +297,12 @@ export const PatientPortalManager: React.FC = () => {
               ) : searchResults.length > 0 ? (
                 searchResults.map((c) => (
                   <button
-                    key={c.customerId}
+                    key={`${c.patientId}-${c.leadId || 'none'}`}
                     type="button"
                     onClick={() => {
                       setPatientName(c.displayName || '');
                       setRegisteredPhone(c.whatsappNumber || c.phoneNumber || '');
-                      setSelectedCustomerId(c.customerId);
+                      setSelectedCustomerId(c.patientId);
                       setSelectedLeadId(c.leadId || null);
                       setLeadSearch('');
                     }}
@@ -313,7 +311,7 @@ export const PatientPortalManager: React.FC = () => {
                     <div className="flex items-center gap-2 min-w-0">
                       <span className="font-semibold truncate">{c.displayName || 'Unnamed Client'}</span>
                       <span className="shrink-0 rounded-md bg-teal-500/10 px-1.5 py-0.5 text-[10px] font-medium text-teal-600 dark:text-teal-400">
-                        {c.source}
+                        {c.leadId ? 'Lead' : 'Patient'}
                       </span>
                     </div>
                     <span className="text-[#667781] dark:text-[#8696A0] font-mono shrink-0">{c.whatsappNumber || c.phoneNumber}</span>

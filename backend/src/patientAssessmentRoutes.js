@@ -6,6 +6,8 @@ import {
   uploadPrivateAssessmentFile,
   deletePrivateAssessmentFile,
   createSignedAssessmentFileUrl,
+  verifySignedPrivateFileParams,
+  readPrivateFileFromDb,
 } from './patientAssessmentStorage.js';
 
 const INVITATION_TTL_HOURS = Number(process.env.PATIENT_INVITATION_TTL_HOURS || 48);
@@ -24,11 +26,41 @@ function normalizePhone(phone) {
   return String(phone || '').replace(/[^0-9]/g, '');
 }
 
+function buildPhoneVariants(phone) {
+  const digits = normalizePhone(phone);
+  if (!digits) return [];
+  const no00 = digits.replace(/^00+/, '');
+  const variants = new Set([digits, no00]);
+  if (no00.startsWith('0')) {
+    variants.add(no00.replace(/^0+/, ''));
+  }
+  const ccZeroMatch = no00.match(/^(\d{1,3})0(\d{7,})$/);
+  if (ccZeroMatch) {
+    variants.add(`${ccZeroMatch[1]}${ccZeroMatch[2]}`);
+    variants.add(ccZeroMatch[2]);
+  }
+  const lkMatch = no00.match(/^940?(\d{9})$/);
+  if (lkMatch) {
+    variants.add(`94${lkMatch[1]}`);
+    variants.add(lkMatch[1]);
+    variants.add(`0${lkMatch[1]}`);
+  }
+  return Array.from(variants).filter((v) => v.length >= 7);
+}
+
 function phonesMatch(registered, entered) {
-  const a = normalizePhone(registered);
-  const b = normalizePhone(entered);
-  if (!a || !b || b.length < 7) return false;
-  return a === b || a.endsWith(b) || b.endsWith(a);
+  const varsA = buildPhoneVariants(registered);
+  const varsB = buildPhoneVariants(entered);
+  if (!varsA.length || !varsB.length) return false;
+  for (const a of varsA) {
+    for (const b of varsB) {
+      if (a === b) return true;
+      if (a.length >= 9 && b.length >= 9 && (a.endsWith(b) || b.endsWith(a))) {
+        return true;
+      }
+    }
+  }
+  return false;
 }
 
 function sendJson(res, status, payload, extraHeaders = {}) {
@@ -113,8 +145,9 @@ async function logAudit(prisma, { actorId = null, invitationId = null, submissio
 }
 
 async function getValidPatientSession(req, prisma) {
+  const headerSession = String(req.headers['x-patient-session'] || '').trim();
   const cookies = parseCookies(req);
-  const rawSession = cookies[SESSION_COOKIE_NAME];
+  const rawSession = headerSession || cookies[SESSION_COOKIE_NAME];
   if (!rawSession) return null;
   const sessionHash = sha256(rawSession);
   const session = await prisma.patientAssessmentSession.findUnique({
@@ -127,6 +160,9 @@ async function getValidPatientSession(req, prisma) {
 }
 
 function assertCsrf(req) {
+  if (req.headers['x-patient-session']) {
+    return;
+  }
   const cookies = parseCookies(req);
   const cookieCsrf = cookies[CSRF_COOKIE_NAME];
   const headerCsrf = req.headers['x-csrf-token'];
@@ -142,7 +178,7 @@ function isAuthorizedStaff(user) {
   return Boolean(
     user?.id &&
     user.active !== false &&
-    ['super_admin', 'coordinator', 'education_coordinator', 'clinical_nurse', 'clinical_doctor', 'report_analyst'].includes(user.role)
+    String(user.role || '').toLowerCase() === 'super_admin'
   );
 }
 
@@ -283,7 +319,7 @@ export async function handlePatientAssessmentRoutes(req, res, pathname, authUser
       sendJson(
         res,
         200,
-        { success: true, data: { verified: true, csrfToken, expiresAt: sessionExpiresAt } },
+        { success: true, data: { verified: true, csrfToken, sessionToken: rawSessionToken, expiresAt: sessionExpiresAt } },
         {
           'Set-Cookie': [
             buildCookieHeader(SESSION_COOKIE_NAME, rawSessionToken, maxAge, true),
@@ -319,6 +355,30 @@ export async function handlePatientAssessmentRoutes(req, res, pathname, authUser
       return true;
     }
 
+    if (pathname === '/api/patient-assessment/private-file' && req.method === 'GET') {
+      const key = String(urlObj.searchParams.get('key') || '');
+      const exp = String(urlObj.searchParams.get('exp') || '');
+      const sig = String(urlObj.searchParams.get('sig') || '');
+      if (!verifySignedPrivateFileParams(key, exp, sig)) {
+        sendJson(res, 403, { success: false, error: 'Invalid or expired file link.' });
+        return true;
+      }
+      const record = await readPrivateFileFromDb(key, prisma);
+      if (!record) {
+        sendJson(res, 404, { success: false, error: 'File not found.' });
+        return true;
+      }
+      res.writeHead(200, {
+        'Content-Type': record.mimeType,
+        'Content-Length': record.buffer.length,
+        'Content-Disposition': 'inline',
+        'Cache-Control': 'no-store',
+        'Referrer-Policy': 'no-referrer',
+      });
+      res.end(record.buffer);
+      return true;
+    }
+
     if (pathname === '/api/patient-assessment/files' && req.method === 'POST') {
       const session = await getValidPatientSession(req, prisma);
       if (!session) {
@@ -345,7 +405,7 @@ export async function handlePatientAssessmentRoutes(req, res, pathname, authUser
       const cleanBase64 = base64Data.includes(',') ? base64Data.split(',')[1] : base64Data;
       const buffer = Buffer.from(cleanBase64, 'base64');
 
-      const uploaded = await uploadPrivateAssessmentFile(session.invitationId, fileName, buffer);
+      const uploaded = await uploadPrivateAssessmentFile(session.invitationId, fileName, buffer, prisma);
       const record = await prisma.patientAssessmentFile.create({
         data: {
           id: crypto.randomUUID(),
@@ -382,7 +442,7 @@ export async function handlePatientAssessmentRoutes(req, res, pathname, authUser
         sendJson(res, 404, { success: false, error: 'File not found.' });
         return true;
       }
-      await deletePrivateAssessmentFile(file.storageObjectKey);
+      await deletePrivateAssessmentFile(file.storageObjectKey, prisma);
       await prisma.patientAssessmentFile.delete({ where: { id: fileId } });
       sendJson(res, 200, { success: true });
       return true;
@@ -547,7 +607,7 @@ export async function handlePatientAssessmentRoutes(req, res, pathname, authUser
     // INTERNAL CRM ROUTES (Staff Authenticated)
     // =========================================================================
     if (!isAuthorizedStaff(authUser)) {
-      sendJson(res, 403, { success: false, error: 'Authorized staff access required.' });
+      sendJson(res, 403, { success: false, error: 'Super Admin access required to manage Patient Portals.' });
       return true;
     }
 
@@ -943,7 +1003,10 @@ export async function handlePatientAssessmentRoutes(req, res, pathname, authUser
         sendJson(res, 404, { success: false, error: 'File not found.' });
         return true;
       }
-      const signedUrl = await createSignedAssessmentFileUrl(file.storageObjectKey, 120);
+      const proto = String(req.headers['x-forwarded-proto'] || 'http').split(',')[0].trim();
+      const host = String(req.headers['x-forwarded-host'] || req.headers.host || 'localhost:3000').split(',')[0].trim();
+      const baseUrl = `${proto}://${host}`;
+      const signedUrl = await createSignedAssessmentFileUrl(file.storageObjectKey, 120, { prisma, baseUrl });
       await logAudit(prisma, {
         actorId: authUser.id,
         submissionId,

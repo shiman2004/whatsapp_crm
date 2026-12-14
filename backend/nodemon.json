@@ -1,0 +1,9 @@
+{
+  "ignore": [
+    "node_modules/**",
+    "node_modules/.prisma/**",
+    "uploads/**",
+    "logs/**",
+    ".git/**"
+  ]
+}

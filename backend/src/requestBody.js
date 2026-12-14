@@ -20,7 +20,7 @@ export const REQUEST_BODY_LIMITS = Object.freeze({
 export function getBodyLimit(pathname) {
   if (!pathname || typeof pathname !== 'string') return REQUEST_BODY_LIMITS.default;
   const p = pathname.toLowerCase();
-  if (p === '/api/upload') return REQUEST_BODY_LIMITS.upload;
+  if (p === '/api/upload' || p === '/api/patient-assessment/files') return REQUEST_BODY_LIMITS.upload;
   if (p === '/api/auth/login' || p === '/api/auth/setup') return REQUEST_BODY_LIMITS.login;
   if (p.startsWith('/api/settings')) return REQUEST_BODY_LIMITS.settings;
   if (p.startsWith('/api/student/')) return REQUEST_BODY_LIMITS.student;

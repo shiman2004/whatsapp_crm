@@ -1,10 +1,10 @@
+import { ButtonSpinner, DotSpinner } from '../ui/loading';
 import React from 'react';
 import { MarketingContact, MarketingOfficer, LifecycleStatus } from './types';
 import {
   Users,
   UserCheck,
   Shuffle,
-  Loader2,
   CheckCircle2,
   AlertCircle,
   Sparkles,
@@ -547,7 +547,7 @@ export const MarketingAssignment: React.FC<MarketingAssignmentProps> = ({
             <div className="overflow-y-auto flex-1">
               {fetching ? (
                 <div className="p-12 text-center text-xs text-slate-400 flex items-center justify-center gap-2">
-                  <Loader2 className="w-4 h-4 animate-spin text-teal-400" />
+                  <ButtonSpinner />
                   <span>Loading unassigned contacts...</span>
                 </div>
               ) : filteredContacts.length === 0 ? (
@@ -803,7 +803,7 @@ export const MarketingAssignment: React.FC<MarketingAssignmentProps> = ({
             >
               {submitting ? (
                 <>
-                  <Loader2 className="w-4 h-4 animate-spin" /> Distributing contacts...
+                  <ButtonSpinner /> Distributing contacts...
                 </>
               ) : (
                 <>
@@ -957,7 +957,7 @@ export const MarketingAssignment: React.FC<MarketingAssignmentProps> = ({
               >
                 {editSubmitting ? (
                   <>
-                    <Loader2 className="w-3.5 h-3.5 animate-spin" /> Saving...
+                    <ButtonSpinner /> Saving...
                   </>
                 ) : (
                   <>

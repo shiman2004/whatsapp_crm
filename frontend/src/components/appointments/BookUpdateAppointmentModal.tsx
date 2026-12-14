@@ -1,3 +1,4 @@
+import { ButtonSpinner, DotSpinner } from '../ui/loading';
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   AlertCircle,
@@ -6,7 +7,6 @@ import {
   CalendarDays,
   CheckCircle2,
   Clock,
-  Loader2,
   MapPin,
   Phone,
   Search,
@@ -358,7 +358,7 @@ export const BookUpdateAppointmentModal: React.FC<BookUpdateAppointmentModalProp
                     placeholder="Name, phone or lead serial number"
                     className="w-full rounded-lg border border-[#222D34] bg-[#111B21] py-2 pl-9 pr-3 text-xs text-[#E9EDEF] placeholder-[#8696A0] focus:border-[#25D366] focus:outline-none"
                   />
-                  {searching && <Loader2 className="absolute right-3 top-2.5 h-4 w-4 animate-spin text-teal-400" />}
+                  {searching && <ButtonSpinner />}
                 </div>
               </div>
 
@@ -416,7 +416,7 @@ export const BookUpdateAppointmentModal: React.FC<BookUpdateAppointmentModalProp
                     disabled={registering}
                     className="inline-flex items-center gap-1.5 rounded-lg border border-teal-500/40 bg-teal-500/10 px-3 py-1.5 text-xs font-semibold text-teal-300 hover:bg-teal-500/20 disabled:opacity-50"
                   >
-                    {registering ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <UserPlus className="h-3.5 w-3.5" />}
+                    {registering ? <ButtonSpinner /> : <UserPlus className="h-3.5 w-3.5" />}
                     Register patient
                   </button>
                 </div>
@@ -505,7 +505,7 @@ export const BookUpdateAppointmentModal: React.FC<BookUpdateAppointmentModalProp
           <div className="rounded-xl border border-slate-800 bg-slate-950/40 p-3">
             <div className="mb-2 flex items-center justify-between gap-2">
               <p className="text-[11px] font-semibold text-slate-300">Available slots</p>
-              {loadingAvailability && <Loader2 className="h-3.5 w-3.5 animate-spin text-teal-400" />}
+              {loadingAvailability && <ButtonSpinner />}
             </div>
             {!doctorId ? (
               <p className="text-[11px] text-slate-500">Choose a doctor to see available slots.</p>
@@ -651,7 +651,7 @@ export const BookUpdateAppointmentModal: React.FC<BookUpdateAppointmentModalProp
 
         <div className="flex-1 overflow-y-auto px-5 py-4">
           {loadingDetails ? (
-            <div className="flex items-center justify-center gap-2 py-12 text-xs text-slate-400"><Loader2 className="h-4 w-4 animate-spin" />Loading appointment…</div>
+            <div className="flex items-center justify-center gap-2 py-12 text-xs text-slate-400"><ButtonSpinner />Loading appointment…</div>
           ) : renderStep()}
         </div>
 
@@ -665,7 +665,7 @@ export const BookUpdateAppointmentModal: React.FC<BookUpdateAppointmentModalProp
             </button>
           ) : (
             <button type="button" onClick={handleSubmit} disabled={submitting || !canContinue} className="inline-flex items-center gap-1.5 rounded-xl bg-[#128C7E] px-4 py-2 text-xs font-bold text-white hover:bg-[#075E54] disabled:opacity-50">
-              {submitting ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <CheckCircle2 className="h-3.5 w-3.5" />}
+              {submitting ? <ButtonSpinner /> : <CheckCircle2 className="h-3.5 w-3.5" />}
               {isEditMode ? 'Save changes' : 'Confirm booking'}
             </button>
           )}

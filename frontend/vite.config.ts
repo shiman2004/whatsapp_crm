@@ -39,7 +39,7 @@ export default defineConfig({
           if (id.includes('node_modules/axios/')) {
             return 'vendor-axios';
           }
-          if (id.includes('node_modules/flatpickr/') || id.includes('node_modules/react-flatpickr/')) {
+          if (id.includes('node_modules/flatpickr/')) {
             return 'vendor-datepicker';
           }
         },
